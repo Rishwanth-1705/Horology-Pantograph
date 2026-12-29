@@ -214,6 +214,11 @@
         this._drawPendulumBackdrop(ctx, this.worldW, this.worldH, ui.time);
       }
 
+      // 1c. Giant Master Escapement Wheel & Rocking Anchor Fork (Level 5 Finale Centerpiece!)
+      if (state.masterEscapement) {
+        this._drawMasterEscapement(ctx, state.masterEscapement, ui.time);
+      }
+
       // 2. Decorative drifting parallax gears
       for (const dg of state.decorGears) {
         this._drawGear(ctx, dg.x, dg.y, dg.r, dg.teeth, dg.angle, dg.color, 6, dg.alpha, false);
@@ -1967,6 +1972,9 @@
       if (state.tracer && state.tracer.accuracyBlocked) {
         alerts.push({ text: `NEED ${state.tracer.minAccuracy}% ACC (C)`, color: '#ffcf70' });
       }
+      if (state.masterEscapement && !state.masterEscapement.locked && state.tracer && state.tracer.completed) {
+        alerts.push({ text: `SYNC SCALE ${state.masterEscapement.targetRatio.toFixed(2)}×`, color: '#ffe59c' });
+      }
       if (state.timeRemaining !== null && state.timeRemaining <= 15 && state.timeRemaining > 0) {
         alerts.push({ text: `CLOCK ${Math.ceil(state.timeRemaining)}s`, color: '#ff8ca0' });
       }
@@ -2430,6 +2438,148 @@
           ctx.lineTo(rx, -width * 0.44 + (major ? 4.5 : 2.6));
           ctx.stroke();
         }
+      }
+      ctx.restore();
+    }
+
+    /* Giant Master Escapement Wheel + Rocking Anchor Fork + 5-Node Sync Ring (Level 5 Finale!) */
+    _drawMasterEscapement(ctx, me, time) {
+      ctx.save();
+      ctx.translate(me.x, me.y);
+
+      // Radiant golden aura (flares emerald-gold once all 5 nodes synchronize!)
+      const auraR = me.r + (me.locked ? 68 : 42);
+      const aura = ctx.createRadialGradient(0, 0, me.r * 0.25, 0, 0, auraR);
+      if (me.locked) {
+        aura.addColorStop(0, 'rgba(92, 242, 184, 0.34)');
+        aura.addColorStop(0.5, 'rgba(255, 224, 130, 0.22)');
+        aura.addColorStop(1, 'rgba(255, 224, 130, 0)');
+      } else {
+        aura.addColorStop(0, 'rgba(243, 215, 150, 0.22)');
+        aura.addColorStop(1, 'rgba(243, 215, 150, 0)');
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+      ctx.fillStyle = aura;
+      ctx.fill();
+
+      // Rotating scalloped golden escapement wheel (28 club teeth!)
+      ctx.save();
+      ctx.rotate(me.wheelAngle);
+      const outer = me.r + 12;
+      const inner = me.r - 8;
+      ctx.beginPath();
+      for (let i = 0; i < me.teeth; i++) {
+        const a0 = (i / me.teeth) * Math.PI * 2;
+        const a1 = a0 + (Math.PI * 2) / me.teeth * 0.22;
+        const a2 = a0 + (Math.PI * 2) / me.teeth * 0.45;
+        if (i === 0) ctx.moveTo(Math.cos(a0) * inner, Math.sin(a0) * inner);
+        else ctx.lineTo(Math.cos(a0) * inner, Math.sin(a0) * inner);
+        ctx.lineTo(Math.cos(a1) * outer, Math.sin(a1) * outer);
+        ctx.lineTo(Math.cos(a2) * outer, Math.sin(a2) * outer);
+      }
+      ctx.closePath();
+      const wg = ctx.createRadialGradient(-25, -25, 16, 0, 0, outer);
+      wg.addColorStop(0, 'rgba(255, 240, 190, 0.65)');
+      wg.addColorStop(0.65, 'rgba(196, 146, 56, 0.48)');
+      wg.addColorStop(1, 'rgba(98, 66, 18, 0.4)');
+      ctx.fillStyle = wg;
+      ctx.fill();
+      ctx.strokeStyle = me.locked ? '#5cf2b8' : 'rgba(255, 229, 148, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Hollow spoked inner cathedral rings
+      ctx.beginPath();
+      ctx.arc(0, 0, me.r * 0.72, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 234, 175, 0.42)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      for (let s = 0; s < 5; s++) {
+        const sa = (s / 5) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(sa) * 38, Math.sin(sa) * 38);
+        ctx.lineTo(Math.cos(sa) * me.r * 0.72, Math.sin(sa) * me.r * 0.72);
+        ctx.strokeStyle = 'rgba(243, 215, 150, 0.35)';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Rocking Blued-Steel & Ruby Anchor Escapement Fork above the wheel!
+      ctx.save();
+      ctx.translate(0, -me.r * 0.92);
+      ctx.rotate(me.forkAngle);
+      ctx.strokeStyle = '#9bd2f2';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-46, 26);
+      ctx.lineTo(0, -10);
+      ctx.lineTo(46, 26);
+      ctx.stroke();
+      for (const sx of [-46, 46]) {
+        ctx.beginPath();
+        ctx.arc(sx, 26, 7.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#e6335e';
+        ctx.fill();
+        ctx.strokeStyle = '#ffe59c';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(0, -10, 10, 0, Math.PI * 2);
+      ctx.fillStyle = '#f3d796';
+      ctx.fill();
+      ctx.restore();
+
+      // 5-Node Synchronization Engagement Receptors around hub (A, B, C, D, E!)
+      const labels = ['A', 'B', 'C', 'D', 'E'];
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i / 5) * Math.PI * 2;
+        const rx = Math.cos(a) * 58;
+        const ry = Math.sin(a) * 58;
+        const lit = me.locked || i < me.syncedCount;
+        ctx.beginPath();
+        ctx.arc(rx, ry, 10.5, 0, Math.PI * 2);
+        ctx.fillStyle = lit ? '#5cf2b8' : 'rgba(18, 30, 44, 0.85)';
+        ctx.fill();
+        ctx.strokeStyle = lit ? '#eafff5' : 'rgba(243, 215, 150, 0.55)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.fillStyle = lit ? '#072219' : '#f3d796';
+        ctx.font = '700 9px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labels[i], rx, ry + 0.5);
+      }
+
+      // Center ruby staff hub & live 0/5 -> 5/5 sync status
+      ctx.beginPath();
+      ctx.arc(0, 0, 32, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(24, 16, 6, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = me.locked ? '#5cf2b8' : '#f3d796';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+
+      ctx.fillStyle = me.locked ? '#5cf2b8' : '#ffe59c';
+      ctx.font = '700 11px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(me.locked ? 'SYNCED' : `${me.syncedCount}/5`, 0, -4);
+
+      ctx.fillStyle = 'rgba(243, 215, 150, 0.78)';
+      ctx.font = '600 7px "IBM Plex Mono", monospace';
+      ctx.fillText('MASTER ESC.', 0, 10);
+
+      // Progress ring around hub
+      if (me.syncCharge > 0) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 36, -Math.PI / 2, -Math.PI / 2 + me.syncCharge * Math.PI * 2);
+        ctx.strokeStyle = me.locked ? '#5cf2b8' : '#ffe59c';
+        ctx.lineWidth = 3;
+        ctx.stroke();
       }
       ctx.restore();
     }

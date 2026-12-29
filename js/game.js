@@ -216,6 +216,16 @@
         goal: { ...lvl.goal },
         pantograph,
         tracer,
+        masterEscapement: lvl.masterEscapement
+          ? {
+              ...lvl.masterEscapement,
+              wheelAngle: 0,
+              forkAngle: 0,
+              syncCharge: 0, // 0..1 locks into full 5-node escapement synchronization!
+              syncedCount: 0,
+              locked: false,
+            }
+          : null,
         timeRemaining: lvl.timeLimit || null,
         timedOut: false,
         simClock: 0,
@@ -1014,6 +1024,32 @@
         dg.angle += dg.omega * dt;
       }
 
+      // Update Giant Master Escapement synchronization (Level 5 5-node centerpiece!)
+      if (this.state.masterEscapement) {
+        const me = this.state.masterEscapement;
+        const ratioErr = Math.abs(Math.abs(p.ratio) - me.targetRatio);
+        const aligned = ratioErr <= me.ratioTol;
+        const spinRate = me.locked ? 1.85 : aligned ? 0.95 : 0.35;
+        me.wheelAngle += dt * spinRate;
+        me.forkAngle = Math.sin(this.ui.time * (me.locked ? 6.5 : 3.2)) * (me.locked ? 0.24 : 0.14);
+
+        if (aligned) {
+          me.syncCharge = Math.min(1, me.syncCharge + dt * 0.42);
+        } else {
+          me.syncCharge = Math.max(0, me.syncCharge - dt * 0.18);
+        }
+        me.syncedCount = me.locked ? 5 : Math.min(5, Math.floor(me.syncCharge * 5));
+        if (me.syncCharge >= 1 && !me.locked) {
+          me.locked = true;
+          this.audio.playDetentUnlock();
+          this.audio.playPin(4);
+          this._spawnSparks(me.x, me.y, '#ffe59c', 28, 230);
+          this._spawnSparks(me.x, me.y, '#5cf2b8', 22, 195);
+          this.ui.slipBanner = { x: me.x, y: me.y - 36, text: 'ESCAPEMENT SYNCED!', life: 1.4 };
+          this.elObjective.textContent = 'Master Escapement synchronized (5/5)! Complete all 4 blueprints before time runs out!';
+        }
+      }
+
       // Interactive blueprint outline tracing & live accuracy detection on giant walls!
       if (this.state.tracer && !this.ui.winShown) {
         const outNode = p.getOutputNode();
@@ -1061,8 +1097,24 @@
           this.audio.playWarningBeep(true);
           this.elObjective.textContent = `Accuracy ${this.state.tracer.accuracy}% is below ${this.state.tracer.minAccuracy}% requirement! Press C to clear & re-trace precisely.`;
         } else if (trRes.completedNow) {
-          this._startCompletionSequence('trace');
+          if (this.state.masterEscapement && !this.state.masterEscapement.locked) {
+            this.audio.playWarningBeep(true);
+            this.elObjective.textContent = `Align SCALE to ${this.state.masterEscapement.targetRatio.toFixed(2)}× to synchronize all 5 nodes & lock the Master Escapement!`;
+          } else {
+            this._startCompletionSequence('trace');
+          }
         }
+      }
+      // If blueprints are done and player then completes 5-node Master Escapement lock, trigger finale victory!
+      if (
+        this.state.tracer &&
+        this.state.tracer.completed &&
+        this.state.masterEscapement &&
+        this.state.masterEscapement.locked &&
+        !this.pendingWin &&
+        !this.ui.winShown
+      ) {
+        this._startCompletionSequence('trace');
       }
 
       // Active slipping mainspring coil hazards: warning -> slip -> disrupt pantograph smoothly!
