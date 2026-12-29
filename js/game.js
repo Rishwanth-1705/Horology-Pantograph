@@ -178,6 +178,7 @@
         decorGears: lvl.decorGears.map((g) => ({ ...g, angle: 0 })),
         blueprints: lvl.blueprints.map((b) => ({ ...b })),
         springs: lvl.springs.map((s) => ({ ...s, bounceAnim: 0 })),
+        hazards: (lvl.hazards || []).map((h) => new SlippingMainspringHazard(h)),
         detents: lvl.detents.map((d) => ({ ...d, triggered: false, pressAnim: 0, pulse: 0 })),
         levers: (lvl.levers || []).map((lv) => ({ ...lv, active: true, submerged: false, pulled: false })),
         water: lvl.water && lvl.water.enabled
@@ -943,6 +944,43 @@
         if (trRes.completedNow) {
           this._startCompletionSequence('trace');
         }
+      }
+
+      // Active slipping mainspring coil hazards: warning -> slip -> disrupt pantograph smoothly!
+      if (this.state.hazards && this.state.hazards.length && !this.ui.winShown && !this.pendingWin) {
+        const slipColliders = [
+          ...this.state.walls,
+          ...this.state.gates.filter((g) => g.openProgress < 0.88),
+        ];
+        for (const hz of this.state.hazards) {
+          const prevPhase = hz.phase;
+          hz.step(dt);
+          if (prevPhase === 'rest' && hz.phase === 'warn') {
+            this.audio.playRatchet(14);
+          } else if (prevPhase === 'warn' && hz.phase === 'slip') {
+            this.audio.playRelease();
+          }
+
+          const hit = hz.checkPantographCollision(this.state.pantograph, slipColliders);
+          if (hit) {
+            this.audio.playSpring();
+            this.ui.shake = Math.max(this.ui.shake, 0.5);
+            this._spawnSparks(hit.x, hit.y, '#ff9466', 18, 220);
+            this._spawnSparks(hit.x, hit.y, '#ffe59c', 12, 160);
+            this.ui.slipBanner = { x: hit.x, y: hit.y - 26, text: 'SPRING SLIP!', life: 1.0 };
+            this.trajectoryDirty = true;
+            this.elObjective.textContent = `${hz.id} disrupted Node ${hit.which}! Re-align on the blueprint — progress kept.`;
+          }
+          if (hz.checkBallCollision(this.state.ball)) {
+            this.audio.playSpring();
+            this._spawnSparks(this.state.ball.x, this.state.ball.y, '#ffae66', 12, 180);
+          }
+        }
+      }
+      if (this.ui.slipBanner) {
+        this.ui.slipBanner.life = Math.max(0, this.ui.slipBanner.life - dt * 1.4);
+        this.ui.slipBanner.y -= dt * 28;
+        if (this.ui.slipBanner.life <= 0) this.ui.slipBanner = null;
       }
 
       // Advance rising water & check lower control lever submersion every 10s

@@ -285,6 +285,13 @@
         }
       }
 
+      // 13c. Active Slipping Mainspring Coil Hazards (moving brass tracks + warning telegraphs!)
+      if (state.hazards && state.hazards.length) {
+        for (const hz of state.hazards) {
+          this._drawSlippingMainspring(ctx, hz, ui.time);
+        }
+      }
+
       // 14. Level 1 Diegetic Hint Arrow
       if (state.level.hintArrow && !ui.hasInteracted && !state.ball.launched) {
         this._drawHintArrow(ctx, state.level.hintArrow, ui.time);
@@ -300,8 +307,24 @@
         this._drawWaterSightGlass(ctx, state.water, this.worldW, this.worldH, ui.time);
       }
 
-      // 16. Brass spark / ruby glint / victory particles
+      // 16. Brass spark / ruby glint / victory particles + disruption popup
       this._drawParticles(ctx, ui.particles);
+      if (ui.slipBanner) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, ui.slipBanner.life));
+        ctx.fillStyle = 'rgba(58, 16, 20, 0.9)';
+        this._roundRect(ctx, ui.slipBanner.x - 58, ui.slipBanner.y - 11, 116, 22, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#ff9466';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = '#ffe59c';
+        ctx.font = '700 10px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ui.slipBanner.text, ui.slipBanner.x, ui.slipBanner.y + 0.5);
+        ctx.restore();
+      }
 
       ctx.restore();
     }
@@ -1386,6 +1409,131 @@
         ctx.textAlign = 'center';
         ctx.fillText('✓ ' + sh.name, sh.wallCenter.x, sh.wallCenter.y);
       }
+      ctx.restore();
+    }
+
+    /* Active slipping mainspring coil hazard: track slot, warning telegraph, slip trail & spiral coil */
+    _drawSlippingMainspring(ctx, hz, time) {
+      const ang = Math.atan2(hz.y2 - hz.y1, hz.x2 - hz.x1);
+      const len = Math.hypot(hz.x2 - hz.x1, hz.y2 - hz.y1);
+
+      ctx.save();
+      // 1. Recessed brass guide slot / travel track
+      ctx.save();
+      ctx.translate(hz.x1, hz.y1);
+      ctx.rotate(ang);
+      ctx.fillStyle = 'rgba(8, 16, 26, 0.72)';
+      this._roundRect(ctx, -10, -7, len + 20, 14, 7);
+      ctx.fill();
+      ctx.strokeStyle = hz.phase === 'warn' || hz.phase === 'slip'
+        ? `rgba(255, 148, 102, ${0.45 + hz.warnLevel * 0.5})`
+        : 'rgba(207, 162, 82, 0.34)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Animated dashed telegraph arrows along upcoming slip path during warning phase!
+      if (hz.phase === 'warn' || hz.phase === 'slip') {
+        ctx.strokeStyle = hz.phase === 'slip' ? 'rgba(255, 112, 102, 0.85)' : 'rgba(255, 200, 96, 0.75)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([10, 8]);
+        ctx.lineDashOffset = -time * (hz.dir > 0 ? 70 : -70);
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(len - 8, 0);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // End bumper studs
+      this._drawScrew(ctx, 0, 0, 5.5, 0.5);
+      this._drawScrew(ctx, len, 0, 5.5, 1.4);
+      ctx.restore();
+
+      // 2. Fiery slip motion trail
+      if (hz.trail && hz.trail.length > 1) {
+        ctx.lineCap = 'round';
+        for (let i = 0; i < hz.trail.length - 1; i++) {
+          const t = i / hz.trail.length;
+          ctx.beginPath();
+          ctx.moveTo(hz.trail[i].x, hz.trail[i].y);
+          ctx.lineTo(hz.trail[i + 1].x, hz.trail[i + 1].y);
+          ctx.strokeStyle = `rgba(255, 136, 92, ${t * 0.65})`;
+          ctx.lineWidth = t * hz.r * 1.1;
+          ctx.stroke();
+        }
+      }
+
+      // 3. Mainspring coil body (vibrates slightly during winding WARNING!)
+      const jitterX = hz.phase === 'warn' ? (Math.random() - 0.5) * 4.5 * hz.warnLevel : 0;
+      const jitterY = hz.phase === 'warn' ? (Math.random() - 0.5) * 4.5 * hz.warnLevel : 0;
+      ctx.translate(hz.x + jitterX, hz.y + jitterY);
+
+      // Pulsing warning danger halo
+      if (hz.phase === 'warn' || hz.phase === 'slip' || hz.flash > 0.05) {
+        const wr = hz.r + 12 + Math.sin(time * 18) * 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, wr, 0, Math.PI * 2);
+        ctx.strokeStyle = hz.phase === 'slip' || hz.flash > 0.1
+          ? `rgba(255, 98, 108, ${0.55 + hz.flash * 0.4})`
+          : `rgba(255, 198, 86, ${0.35 + hz.warnLevel * 0.5})`;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+      }
+
+      // Coil drum shadow
+      ctx.beginPath();
+      ctx.arc(3, 5, hz.r + 2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+      ctx.fill();
+
+      // Dark barrel casing
+      ctx.beginPath();
+      ctx.arc(0, 0, hz.r, 0, Math.PI * 2);
+      ctx.fillStyle = '#0e1d2b';
+      ctx.fill();
+      ctx.strokeStyle = hz.phase === 'slip' ? '#ff8a66' : hz.phase === 'warn' ? '#ffd06e' : '#c89b4e';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      // Tightly wound Archimedean spiral steel mainspring ribbon
+      ctx.save();
+      ctx.rotate(hz.spinAngle);
+      ctx.beginPath();
+      const turns = 4.6;
+      const steps = 80;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const a = t * Math.PI * 2 * turns;
+        const rr = 3.5 + t * (hz.r - 6.5);
+        const px = Math.cos(a) * rr;
+        const py = Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle =
+        hz.phase === 'slip' ? '#ff9d70' : hz.phase === 'warn' ? '#ffe08a' : '#7eaed4';
+      ctx.lineWidth = 2.3;
+      ctx.stroke();
+      ctx.restore();
+
+      // Center brass arbor & ruby warning stud
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#f3d796';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+      ctx.fillStyle = hz.phase === 'warn' || hz.phase === 'slip' ? '#ff3b5c' : '#8c1732';
+      ctx.fill();
+
+      // Warning exclamation badge above coil while winding/slipping
+      if (hz.phase === 'warn' || hz.phase === 'slip') {
+        ctx.fillStyle = hz.phase === 'slip' ? '#ff8a66' : '#ffe08a';
+        ctx.font = '700 8.5px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(hz.phase === 'slip' ? 'SLIP!' : 'WARN', 0, -hz.r - 12);
+      }
+
       ctx.restore();
     }
 

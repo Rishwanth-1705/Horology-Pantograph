@@ -213,6 +213,35 @@
         { x: 195, y: 560, w: 210, h: 105, rot: -0.04, title: 'BALLAST SURGE CYCLE', sub: 'SURGE: EVERY 10.0s' },
       ],
       springs: [],
+      hazards: [
+        // Active slipping mainspring coils patrolling clean brass tracks (staggered out-of-phase for fair timing!)
+        {
+          id: 'COIL I',
+          label: 'COIL I',
+          x1: 350, y1: 505,
+          x2: 910, y2: 505,
+          r: 25,
+          restDuration: 1.8,
+          warnDuration: 0.95,
+          slipDuration: 0.85,
+          rewindDuration: 1.6,
+          disruptStrength: 58,
+          phaseOffset: 0.2,
+        },
+        {
+          id: 'COIL II',
+          label: 'COIL II',
+          x1: 725, y1: 315,
+          x2: 1095, y2: 435,
+          r: 24,
+          restDuration: 2.0,
+          warnDuration: 0.95,
+          slipDuration: 0.88,
+          rewindDuration: 1.7,
+          disruptStrength: 56,
+          phaseOffset: 2.4,
+        },
+      ],
       detents: [],
       gates: [],
       pins: [
@@ -384,6 +413,21 @@
         // Secondary catch spring below the right side
         { x: 1025, y: 585, r: 38, power: 720, dirAngle: -1.42, label: 'HAIRSPRING II' },
       ],
+      hazards: [
+        {
+          id: 'COIL IV',
+          label: 'COIL IV',
+          x1: 410, y1: 415,
+          x2: 760, y2: 335,
+          r: 22,
+          restDuration: 2.0,
+          warnDuration: 0.95,
+          slipDuration: 0.82,
+          rewindDuration: 1.6,
+          disruptStrength: 50,
+          phaseOffset: 0.6,
+        },
+      ],
       gears: [
         // Interlocking counter-rotating gear train!
         { x: 525, y: 530, r: 74, teeth: 18, omega: 1.55, grip: 0.34, launchBoost: 300, color: 'brass', spokes: 5 },
@@ -480,6 +524,21 @@
       ],
       springs: [
         { x: 255, y: 550, r: 42, power: 780, dirAngle: -0.92, label: 'COIL V' },
+      ],
+      hazards: [
+        {
+          id: 'COIL V',
+          label: 'COIL V',
+          x1: 685, y1: 410,
+          x2: 965, y2: 295,
+          r: 23,
+          restDuration: 1.8,
+          warnDuration: 0.9,
+          slipDuration: 0.78,
+          rewindDuration: 1.5,
+          disruptStrength: 54,
+          phaseOffset: 1.1,
+        },
       ],
       gears: [
         { x: 635, y: 515, r: 78, teeth: 18, omega: -1.65, grip: 0.35, launchBoost: 330, color: 'brass', spokes: 6 },
