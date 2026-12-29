@@ -391,11 +391,18 @@
       const maxTilt = Math.PI * 0.44;
       if (which === 'A') {
         this.targetAngleA = clamp(this.targetAngleA + deltaRad, -maxTilt, maxTilt);
-        if (this.coupleAngle) {
-          this.targetAngleB = clamp(this.targetAngleB + deltaRad * (this.ratio < 0 ? -0.6 : 0.6), -maxTilt, maxTilt);
+        if (this.coupleAngle || this.fourNode) {
+          const k = this.ratio < 0 ? -0.55 : 0.55;
+          this.targetAngleB = clamp(this.targetAngleB + deltaRad * k, -maxTilt, maxTilt);
+          if (this.multiNode) this.targetAngleC = clamp(this.targetAngleC + deltaRad * k * 0.85, -maxTilt, maxTilt);
+          if (this.fourNode) this.targetAngleD = clamp(this.targetAngleD + deltaRad * k * 0.7, -maxTilt, maxTilt);
         }
       } else if (which === 'D') {
         this.targetAngleD = clamp(this.targetAngleD + deltaRad, -maxTilt, maxTilt);
+        if (this.coupleAngle || this.fourNode) {
+          this.targetAngleC = clamp(this.targetAngleC + deltaRad * 0.7, -maxTilt, maxTilt);
+          this.targetAngleB = clamp(this.targetAngleB + deltaRad * 0.45, -maxTilt, maxTilt);
+        }
       } else if (which === 'C') {
         this.targetAngleC = clamp(this.targetAngleC + deltaRad, -maxTilt, maxTilt);
       } else {
@@ -417,10 +424,10 @@
       if (dt <= 0) return null;
       const safeDt = Math.min(dt, 0.05);
 
-      // Exponential critically damped smoothing (oil-damped Swiss precision feel)
-      const posBlend = 1 - Math.exp(-18 * safeDt);
-      const ratioBlend = 1 - Math.exp(-11 * safeDt);
-      const angBlend = 1 - Math.exp(-16 * safeDt);
+      // Responsive oil-damped Swiss precision smoothing
+      const posBlend = 1 - Math.exp(-22 * safeDt);
+      const ratioBlend = 1 - Math.exp(-13 * safeDt);
+      const angBlend = 1 - Math.exp(-19 * safeDt);
 
       this.ratio += (this.targetRatio - this.ratio) * ratioBlend;
       this.angleA += (this.targetAngleA - this.angleA) * angBlend;

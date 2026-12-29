@@ -360,10 +360,13 @@
         this._drawWaterSightGlass(ctx, state.water, this.worldW, this.worldH, ui.time);
       }
 
-      // 16b. Diegetic Progressive Objective Tracker for multi-blueprint calibers (Levels 2 & 3)
+      // 16b. Diegetic Progressive Objective Tracker for multi-blueprint calibers (Levels 2, 3 & 4)
       if (state.tracer && state.tracer.shapes) {
         this._drawObjectiveTracker(ctx, state.tracer, state.pinsCollected, ui.time);
       }
+
+      // 16c. Unified Visual Warning Beacon (water surge, clock limit, active spring slip, submerged locks)
+      this._drawWarningBeacon(ctx, state, ui);
 
       // 17. Victory/slip popup
       this._drawParticles(ctx, ui.particles);
@@ -1936,6 +1939,47 @@
       ctx.restore();
     }
 
+    /* Unified diegetic warning beacon rendered cleanly when any hazard/surge/lock is imminent */
+    _drawWarningBeacon(ctx, state, ui) {
+      const alerts = [];
+      if (state.water && state.water.enabled) {
+        const secs = Math.max(0, Math.ceil(state.water.nextSurgeIn));
+        if (secs <= 3) alerts.push({ text: `WATER SURGE ${secs}s`, color: '#ff8ca0' });
+        const subCount = ['B', 'C', 'D'].filter((k) => ui.submergedNodes && ui.submergedNodes[k]).length;
+        if (subCount > 0) alerts.push({ text: `${subCount} NODE${subCount > 1 ? 'S' : ''} SUBMERGED`, color: '#7be8ff' });
+      }
+      if (state.hazards && state.hazards.some((h) => h.phase === 'warn' || h.phase === 'slip')) {
+        alerts.push({ text: 'MAINSPRING SLIP', color: '#ffae66' });
+      }
+      if (state.timeRemaining !== null && state.timeRemaining <= 15 && state.timeRemaining > 0) {
+        alerts.push({ text: `CLOCK ${Math.ceil(state.timeRemaining)}s`, color: '#ff8ca0' });
+      }
+      if (!alerts.length) return;
+
+      const blink = 0.72 + Math.sin(ui.time * 10) * 0.28;
+      ctx.save();
+      ctx.globalAlpha = blink;
+      let y = 64;
+      const x = 68;
+      for (const al of alerts) {
+        const w = 158;
+        ctx.fillStyle = 'rgba(42, 12, 20, 0.88)';
+        this._roundRect(ctx, x, y, w, 22, 4);
+        ctx.fill();
+        ctx.strokeStyle = al.color;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = al.color;
+        ctx.font = '700 9px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`⚠ ${al.text}`, x + w * 0.5, y + 11.5);
+        y += 28;
+      }
+      ctx.restore();
+    }
+
     _drawPantograph(ctx, p, ui) {
       const linkage = p.getLinkageJoints();
       const O = p.anchor;
@@ -2018,6 +2062,19 @@
       }
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Live traveling synchronization pulse beads along collinear ray (shows linked motion A→B→C→D!)
+      const startPt = p.ratio > 0 ? O : A;
+      const pulseCount = p.fourNode ? 4 : p.multiNode ? 3 : 2;
+      for (let i = 0; i < pulseCount; i++) {
+        const f = (ui.time * 0.9 + i / pulseCount) % 1;
+        const px = startPt.x + (out.x - startPt.x) * f;
+        const py = startPt.y + (out.y - startPt.y) * f;
+        ctx.beginPath();
+        ctx.arc(px, py, p.fourNode ? 3.2 : 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(195, 244, 255, ${0.28 + Math.sin(f * Math.PI) * 0.55})`;
+        ctx.fill();
+      }
 
       // Live scale ratio badge hovering near the midpoint of the projection ray (+ calibration cue!)
       const midX = (A.x + out.x) * 0.5;

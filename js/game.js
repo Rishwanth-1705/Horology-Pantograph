@@ -587,7 +587,7 @@
       if (this.keys.has('s') || this.keys.has('arrowdown')) my += 1;
 
       if (mx !== 0 || my !== 0) {
-        const speed = 290 * dt;
+        const speed = (this.keys.has('shift') ? 400 : 320) * dt;
         const mag = Math.hypot(mx, my);
         mx = (mx / mag) * speed;
         my = (my / mag) * speed;
