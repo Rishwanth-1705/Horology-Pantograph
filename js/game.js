@@ -75,7 +75,6 @@
       this.elAcc = document.getElementById('hudAcc');
       this.elScore = document.getElementById('hudScore');
       this.elPins = document.getElementById('hudPins');
-      this.elTicks = document.getElementById('hudTicks');
       this.elRatio = document.getElementById('hudRatio');
       this.elTilt = document.getElementById('hudTilt');
       this.elScaleSlider = document.getElementById('scaleSlider');
@@ -458,7 +457,6 @@
         this.elScore.textContent = sc.toLocaleString();
       }
       this.elPins.textContent = `${this.state.pinsCollected}/${this.state.pins.length}`;
-      if (this.elTicks) this.elTicks.textContent = String(this.attempts);
       this.elRatio.textContent = p.getModeLabel();
 
       // Sync live SCALE ratio slider & readout
