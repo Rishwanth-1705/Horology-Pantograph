@@ -29,7 +29,15 @@
       <nav class="level-strip" aria-label="Level selector" id="levelStrip"></nav>
 
       <div class="hud-telemetry">
-        <div class="stat-pill" title="Balance Pins collected">
+        <div class="stat-pill" title="Blueprint outline trace progress">
+          <span class="stat-label">TRACE</span>
+          <span class="stat-value" id="hudTrace">0%</span>
+        </div>
+        <div class="stat-pill" title="Drawing accuracy on target outline">
+          <span class="stat-label">ACC</span>
+          <span class="stat-value" id="hudAcc">100%</span>
+        </div>
+        <div class="stat-pill" title="Bonus Balance Pins collected">
           <span class="stat-label">PINS</span>
           <span class="stat-value" id="hudPins">0/3</span>
         </div>
@@ -87,8 +95,11 @@
         <button class="secondary-btn" id="btnResetBall" type="button" title="Return sphere to chute (R)">
           RESET <kbd>R</kbd>
         </button>
-        <button class="secondary-btn" id="btnResetLayout" type="button" title="Reset pantograph position (Shift+R)">
+        <button class="secondary-btn" id="btnResetLayout" type="button" title="Reset pantograph & clear trace (Shift+R)">
           ALIGN
+        </button>
+        <button class="secondary-btn" id="btnClearTrace" type="button" title="Clear blueprint ink trace (C)">
+          CLEAR <kbd>C</kbd>
         </button>
         <button class="secondary-btn toggle-on" id="btnGuide" type="button" title="Toggle blueprint guide (G)">
           GUIDE <kbd>G</kbd>
@@ -112,8 +123,8 @@
         <h2 id="winTitle">ESCAPEMENT REGULATED</h2>
         <div class="win-stars" id="winStars" aria-label="Stars earned"></div>
         <div class="win-metrics">
-          <div><span class="metric-label">PINS</span><span class="metric-val" id="winPins">3/3</span></div>
-          <div><span class="metric-label">TICKS</span><span class="metric-val" id="winTicks">1</span></div>
+          <div><span class="metric-label">TRACE</span><span class="metric-val" id="winTrace">100%</span></div>
+          <div><span class="metric-label">ACCURACY</span><span class="metric-val" id="winPins">95%</span></div>
           <div><span class="metric-label">TIME</span><span class="metric-val" id="winTime">4.2s</span></div>
         </div>
         <div class="overlay-actions">
@@ -129,6 +140,7 @@
 
   <script src="js/audio.js"></script>
   <script src="js/pantograph.js"></script>
+  <script src="js/tracer.js"></script>
   <script src="js/physics.js"></script>
   <script src="js/levels.js"></script>
   <script src="js/renderer.js"></script>

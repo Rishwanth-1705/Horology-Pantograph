@@ -1,0 +1,280 @@
+/* Interactive Blueprint Shape Tracer: projection, sampling, accuracy & completion detection */
+(function (global) {
+  function distToSegment(px, py, ax, ay, bx, by) {
+    const vx = bx - ax;
+    const vy = by - ay;
+    const lenSq = vx * vx + vy * vy || 1;
+    let t = ((px - ax) * vx + (py - ay) * vy) / lenSq;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const cx = ax + t * vx;
+    const cy = ay + t * vy;
+    return { dist: Math.hypot(px - cx, py - cy), cx, cy, t };
+  }
+
+  class BlueprintTracer {
+    constructor(shapeCfg, anchor, targetRatio) {
+      this.name = shapeCfg.name || 'ENGRAVING';
+      this.closed = shapeCfg.closed !== false;
+      this.anchor = { x: anchor.x, y: anchor.y };
+      this.targetRatio = targetRatio;
+      this.tolerance = shapeCfg.tolerance || 28; // px radius around giant projected outline B
+      this.winCoverage = shapeCfg.winCoverage !== undefined ? shapeCfg.winCoverage : 0.92;
+      this.samplesPerEdge = shapeCfg.samplesPerEdge || 12;
+
+      // Miniature blueprint vertices (in world coords sitting inside the Blueprint Pad under Node A)
+      this.miniVerts = shapeCfg.miniVerts.map((v) => ({ x: v.x, y: v.y }));
+
+      // Projected Giant Wall target vertices (anchored around Pivot O at calibrated targetRatio)
+      this.wallVerts = this.miniVerts.map((v) => ({
+        x: this.anchor.x + (v.x - this.anchor.x) * this.targetRatio,
+        y: this.anchor.y + (v.y - this.anchor.y) * this.targetRatio,
+      }));
+
+      // Center of projected shape (used for diegetic completion ring & label)
+      this.wallCenter = this._centroid(this.wallVerts);
+      this.miniCenter = this._centroid(this.miniVerts);
+
+      // Build edge list & dense checkpoint beads for smooth engraving coverage
+      this.edges = [];
+      this.checkpoints = [];
+      this._buildSamples();
+
+      // Accuracy & completion tracking
+      this.litCount = 0;
+      this.coverage = 0;
+      this.accuracy = 100;
+      this.onTargetSamples = 0;
+      this.totalSamples = 0;
+      this.completed = false;
+      this.feedbackState = 'idle'; // 'idle' | 'perfect' | 'near' | 'off'
+      this.lastDistB = 999;
+      this.lastSamplePos = null;
+      this.lastEdgeCompletedAt = -1;
+      this.strokeSegments = []; // [{ x1, y1, x2, y2, state }] live color-coded engraving ink on giant wall
+      this.strokeMiniSegments = []; // synchronized cyan/green/red stylus ink on miniature blueprint
+      this.maxStrokes = 420;
+    }
+
+    _centroid(pts) {
+      let sx = 0;
+      let sy = 0;
+      for (const p of pts) {
+        sx += p.x;
+        sy += p.y;
+      }
+      const n = pts.length || 1;
+      return { x: sx / n, y: sy / n };
+    }
+
+    _buildSamples() {
+      const n = this.miniVerts.length;
+      const edgeCount = this.closed ? n : Math.max(0, n - 1);
+      for (let e = 0; e < edgeCount; e++) {
+        const i0 = e;
+        const i1 = (e + 1) % n;
+        const ma = this.miniVerts[i0];
+        const mb = this.miniVerts[i1];
+        const wa = this.wallVerts[i0];
+        const wb = this.wallVerts[i1];
+        const edgeLen = Math.hypot(wb.x - wa.x, wb.y - wa.y);
+        const count = Math.max(6, Math.round(edgeLen / 22));
+        const edgePoints = [];
+        for (let k = 0; k <= count; k++) {
+          if (e > 0 && k === 0) continue; // avoid duplicating shared corner vertex
+          const t = k / count;
+          const cp = {
+            edgeIdx: e,
+            mx: ma.x + (mb.x - ma.x) * t,
+            my: ma.y + (mb.y - ma.y) * t,
+            wx: wa.x + (wb.x - wa.x) * t,
+            wy: wa.y + (wb.y - wa.y) * t,
+            lit: false,
+            litTime: 0,
+            isCorner: k === 0 || k === count,
+          };
+          this.checkpoints.push(cp);
+          edgePoints.push(cp);
+        }
+        this.edges.push({ i0, i1, done: false, checkpoints: edgePoints });
+      }
+      this.cornerStates = this.miniVerts.map(() => false);
+    }
+
+    reset() {
+      for (const cp of this.checkpoints) {
+        cp.lit = false;
+        cp.litTime = 0;
+      }
+      for (const ed of this.edges) ed.done = false;
+      this.cornerStates.fill(false);
+      this.litCount = 0;
+      this.coverage = 0;
+      this.accuracy = 100;
+      this.onTargetSamples = 0;
+      this.totalSamples = 0;
+      this.completed = false;
+      this.feedbackState = 'idle';
+      this.lastDistB = 999;
+      this.lastSamplePos = null;
+      this.strokeSegments = [];
+      this.strokeMiniSegments = [];
+    }
+
+    /* Minimum distance from point (wx, wy) on giant wall to target shape polyline */
+    distanceToOutline(wx, wy) {
+      let best = { dist: Infinity, cx: wx, cy: wy, edgeIdx: 0 };
+      const n = this.wallVerts.length;
+      const edgeCount = this.closed ? n : Math.max(0, n - 1);
+      for (let e = 0; e < edgeCount; e++) {
+        const a = this.wallVerts[e];
+        const b = this.wallVerts[(e + 1) % n];
+        const d = distToSegment(wx, wy, a.x, a.y, b.x, b.y);
+        if (d.dist < best.dist) {
+          best = { dist: d.dist, cx: d.cx, cy: d.cy, edgeIdx: e };
+        }
+      }
+      return best;
+    }
+
+    /* Update drawing state from current pantograph Node A & Node B positions */
+    sample(nodeA, nodeB, isMoving, nowTime) {
+      if (this.completed) return { newlyLit: 0, edgeCompleted: false, completedNow: false, state: 'perfect' };
+
+      const nearest = this.distanceToOutline(nodeB.x, nodeB.y);
+      this.lastDistB = nearest.dist;
+
+      // Classify live drawing feedback accuracy band
+      const perfectR = this.tolerance * 0.92;
+      const nearR = this.tolerance * 1.95;
+      let state = 'off';
+      if (nearest.dist <= perfectR) state = 'perfect';
+      else if (nearest.dist <= nearR) state = 'near';
+
+      if (!isMoving) {
+        this.feedbackState = nearest.dist <= perfectR ? 'perfect' : 'idle';
+        return { newlyLit: 0, edgeCompleted: false, completedNow: false, state: this.feedbackState, dist: nearest.dist };
+      }
+
+      this.feedbackState = state;
+
+      // Append color-coded live stroke segment when stylus travels enough distance
+      if (this.lastSamplePos) {
+        const step = Math.hypot(nodeB.x - this.lastSamplePos.bx, nodeB.y - this.lastSamplePos.by);
+        if (step >= 3.2) {
+          this.strokeSegments.push({
+            x1: this.lastSamplePos.bx,
+            y1: this.lastSamplePos.by,
+            x2: nodeB.x,
+            y2: nodeB.y,
+            state,
+          });
+          this.strokeMiniSegments.push({
+            x1: this.lastSamplePos.ax,
+            y1: this.lastSamplePos.ay,
+            x2: nodeA.x,
+            y2: nodeA.y,
+            state,
+          });
+          if (this.strokeSegments.length > this.maxStrokes) {
+            this.strokeSegments.shift();
+            this.strokeMiniSegments.shift();
+          }
+          // Count accuracy sample while player is actively tracing around the shape
+          if (nearest.dist <= this.tolerance * 3.8) {
+            this.totalSamples++;
+            if (state === 'perfect') this.onTargetSamples += 1.0;
+            else if (state === 'near') this.onTargetSamples += 0.45;
+            this.accuracy = Math.round((this.onTargetSamples / Math.max(1, this.totalSamples)) * 100);
+          }
+          this.lastSamplePos = { ax: nodeA.x, ay: nodeA.y, bx: nodeB.x, by: nodeB.y };
+        }
+      } else {
+        this.lastSamplePos = { ax: nodeA.x, ay: nodeA.y, bx: nodeB.x, by: nodeB.y };
+      }
+
+      // Light up any checkpoint beads within tolerance
+      let newlyLit = 0;
+      const hitPoints = [];
+      for (let i = 0; i < this.checkpoints.length; i++) {
+        const cp = this.checkpoints[i];
+        if (!cp.lit) {
+          const d = Math.hypot(nodeB.x - cp.wx, nodeB.y - cp.wy);
+          if (d <= this.tolerance) {
+            cp.lit = true;
+            cp.litTime = nowTime || 0;
+            this.litCount++;
+            newlyLit++;
+            hitPoints.push({ x: cp.wx, y: cp.wy });
+          }
+        }
+      }
+
+      // Check corner completion markers for clear visual progress
+      for (let c = 0; c < this.wallVerts.length; c++) {
+        if (!this.cornerStates[c]) {
+          const v = this.wallVerts[c];
+          if (Math.hypot(nodeB.x - v.x, nodeB.y - v.y) <= this.tolerance + 6) {
+            this.cornerStates[c] = true;
+          }
+        }
+      }
+
+      // Check completed edges
+      let edgeCompleted = false;
+      for (const ed of this.edges) {
+        if (!ed.done) {
+          const litInEdge = ed.checkpoints.filter((cp) => cp.lit).length;
+          if (litInEdge >= Math.ceil(ed.checkpoints.length * 0.9)) {
+            ed.done = true;
+            edgeCompleted = true;
+          }
+        }
+      }
+
+      this.coverage = this.checkpoints.length > 0 ? this.litCount / this.checkpoints.length : 0;
+
+      // Auto-complete remaining final beads once winCoverage threshold is reached
+      let completedNow = false;
+      if (this.coverage >= this.winCoverage && !this.completed) {
+        this.completed = true;
+        completedNow = true;
+        for (const cp of this.checkpoints) cp.lit = true;
+        for (const ed of this.edges) ed.done = true;
+        this.cornerStates.fill(true);
+        this.litCount = this.checkpoints.length;
+        this.coverage = 1;
+      }
+
+      return {
+        newlyLit,
+        hitPoints,
+        edgeCompleted,
+        completedNow,
+        state,
+        dist: nearest.dist,
+        coveragePct: Math.round(this.coverage * 100),
+      };
+    }
+
+    /* Next unlit corner index for pulsing visual guidance */
+    getNextCornerIndex() {
+      for (let i = 0; i < this.cornerStates.length; i++) {
+        if (!this.cornerStates[i]) return i;
+      }
+      return -1;
+    }
+
+    getStars(bonusPins = 0) {
+      if (!this.completed) return 0;
+      if (this.accuracy >= 88 || bonusPins >= 2) return 3;
+      if (this.accuracy >= 70 || bonusPins >= 1) return 2;
+      return 1;
+    }
+  }
+
+  const api = { BlueprintTracer };
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+  global.BlueprintTracer = BlueprintTracer;
+})(typeof window !== 'undefined' ? window : globalThis);

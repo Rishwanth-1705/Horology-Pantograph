@@ -212,6 +212,11 @@
         this._drawBlueprintPad(ctx, state.level.blueprintPad, state, ui.time);
       }
 
+      // 3b. Target Engraving Outline & Live Drawing Progress on the Giant Walls
+      if (state.tracer) {
+        this._drawGiantBlueprintShape(ctx, state.tracer, state.pantograph, ui.time);
+      }
+
       // 4. Detent-to-Gate blueprint wire links
       for (const det of state.detents) {
         for (const gId of det.gateIds || []) {
@@ -951,8 +956,10 @@
         ctx.restore();
       }
 
-      // Miniature target reticle on blueprint (subtle guide for Control Stylus A)
-      if (pad.targetA) {
+      // Miniature target outline inside Blueprint Pad (mirrors Giant Wall target!)
+      if (state.tracer) {
+        this._drawMiniBlueprintShape(ctx, state.tracer, time);
+      } else if (pad.targetA) {
         const tx = pad.targetA.x;
         const ty = pad.targetA.y;
         const pr = 11 + Math.sin(time * 3.8) * 3;
@@ -992,6 +999,221 @@
       ctx.fillStyle = 'rgba(243, 215, 150, 0.72)';
       ctx.font = '500 8.5px "IBM Plex Mono", monospace';
       ctx.fillText(`${pad.sub || ''}  [${p.getModeLabel()}]`, pad.x + 22, pad.y + pad.h - 9);
+
+      ctx.restore();
+    }
+
+    _strokeColorForState(st, alpha = 1) {
+      if (st === 'perfect') return `rgba(92, 242, 184, ${alpha})`;
+      if (st === 'near') return `rgba(255, 214, 102, ${alpha})`;
+      if (st === 'off') return `rgba(255, 112, 130, ${alpha})`;
+      return `rgba(116, 212, 247, ${alpha})`;
+    }
+
+    _drawMiniBlueprintShape(ctx, tr, time) {
+      const verts = tr.miniVerts;
+      const nextIdx = tr.getNextCornerIndex();
+
+      // Dashed target outline
+      ctx.save();
+      ctx.beginPath();
+      verts.forEach((v, i) => (i === 0 ? ctx.moveTo(v.x, v.y) : ctx.lineTo(v.x, v.y)));
+      if (tr.closed) ctx.closePath();
+      ctx.fillStyle = tr.completed ? 'rgba(92, 242, 184, 0.14)' : 'rgba(116, 212, 247, 0.08)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(128, 224, 255, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Lit edges glow solid emerald/cyan
+      for (const ed of tr.edges) {
+        const a = verts[ed.i0];
+        const b = verts[ed.i1];
+        if (ed.done) {
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.strokeStyle = '#5cf2b8';
+          ctx.lineWidth = 2.8;
+          ctx.stroke();
+        }
+      }
+
+      // Live color-coded stylus ink inside miniature blueprint
+      ctx.lineCap = 'round';
+      for (const seg of tr.strokeMiniSegments) {
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.strokeStyle = this._strokeColorForState(seg.state, 0.72);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Numbered corner pins (1, 2, 3...) with animated next-pin beacon
+      verts.forEach((v, i) => {
+        const done = tr.cornerStates[i];
+        const isNext = i === nextIdx;
+        if (isNext) {
+          const r = 11 + Math.sin(time * 5.2) * 3.5;
+          ctx.beginPath();
+          ctx.arc(v.x, v.y, r, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(92, 242, 184, 0.75)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(v.x, v.y, 7.5, 0, Math.PI * 2);
+        ctx.fillStyle = done ? '#5cf2b8' : isNext ? '#0e2d40' : '#0b2236';
+        ctx.fill();
+        ctx.strokeStyle = done ? '#eafff5' : isNext ? '#5cf2b8' : '#74d4f7';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = done ? '#062018' : '#dff7ff';
+        ctx.font = '700 8.5px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(i + 1), v.x, v.y + 0.5);
+      });
+      ctx.restore();
+    }
+
+    _drawGiantBlueprintShape(ctx, tr, p, time) {
+      const verts = tr.wallVerts;
+      const nextIdx = tr.getNextCornerIndex();
+      const c = tr.wallCenter;
+
+      ctx.save();
+      // Subtle target plate halo matching the giant engraving zone
+      ctx.beginPath();
+      verts.forEach((v, i) => (i === 0 ? ctx.moveTo(v.x, v.y) : ctx.lineTo(v.x, v.y)));
+      if (tr.closed) ctx.closePath();
+      ctx.fillStyle = tr.completed ? 'rgba(243, 215, 150, 0.16)' : 'rgba(243, 215, 150, 0.05)';
+      ctx.fill();
+
+      // Target guide outline (dashed warm gold)
+      ctx.strokeStyle = tr.completed ? '#ffe291' : 'rgba(243, 215, 150, 0.52)';
+      ctx.lineWidth = tr.completed ? 4.2 : 2.2;
+      if (!tr.completed) ctx.setLineDash([8, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Solid tolerance band (shows player how generous the accuracy corridor is!)
+      if (!tr.completed) {
+        ctx.strokeStyle = 'rgba(243, 215, 150, 0.08)';
+        ctx.lineWidth = tr.tolerance * 1.45;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+
+      // Live color-coded engraving ink reproduced by Node B
+      ctx.lineCap = 'round';
+      for (const seg of tr.strokeSegments) {
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.strokeStyle = this._strokeColorForState(seg.state, 0.8);
+        ctx.lineWidth = seg.state === 'perfect' ? 4.2 : 2.8;
+        ctx.stroke();
+      }
+
+      // Lit checkpoint beads along edges (glow golden/emerald as you engrave!)
+      for (const cp of tr.checkpoints) {
+        if (cp.lit) {
+          ctx.beginPath();
+          ctx.arc(cp.wx, cp.wy, cp.isCorner ? 5.5 : 3.4, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffe59c';
+          ctx.fill();
+        } else if (!cp.isCorner) {
+          ctx.beginPath();
+          ctx.arc(cp.wx, cp.wy, 2.0, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(243, 215, 150, 0.25)';
+          ctx.fill();
+        }
+      }
+
+      // Completed edges flare brightly
+      for (const ed of tr.edges) {
+        if (ed.done) {
+          const a = verts[ed.i0];
+          const b = verts[ed.i1];
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.strokeStyle = 'rgba(255, 229, 148, 0.92)';
+          ctx.lineWidth = 4.6;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+        }
+      }
+
+      // Numbered corner pins on giant wall projection
+      verts.forEach((v, i) => {
+        const done = tr.cornerStates[i];
+        const isNext = i === nextIdx;
+        if (isNext && !tr.completed) {
+          const pulseR = 16 + Math.sin(time * 5.2) * 4;
+          ctx.beginPath();
+          ctx.arc(v.x, v.y, pulseR, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(92, 242, 184, 0.72)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(v.x, v.y, 10, 0, Math.PI * 2);
+        ctx.fillStyle = done ? '#5cf2b8' : '#102131';
+        ctx.fill();
+        ctx.strokeStyle = done ? '#ffffff' : isNext ? '#5cf2b8' : '#f3d796';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = done ? '#072219' : '#f7e5b6';
+        ctx.font = '700 10px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(i + 1), v.x, v.y + 0.5);
+      });
+
+      // Diegetic Progress Ring + Accuracy badge centered in the engraved shape!
+      const pct = Math.round(tr.coverage * 100);
+      const ringR = 24;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, ringR + 4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(9, 19, 29, 0.78)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(243, 215, 150, 0.22)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      if (pct > 0) {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, ringR, -Math.PI / 2, -Math.PI / 2 + tr.coverage * Math.PI * 2);
+        ctx.strokeStyle = tr.completed ? '#5cf2b8' : '#f3d796';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = tr.completed ? '#5cf2b8' : '#fff0c2';
+      ctx.font = '700 12px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tr.completed ? 'DONE' : `${pct}%`, c.x, c.y - 3);
+
+      ctx.fillStyle = tr.feedbackState === 'perfect' ? '#5cf2b8' : tr.feedbackState === 'off' ? '#ff7c8f' : 'rgba(195, 224, 240, 0.78)';
+      ctx.font = '600 8px "IBM Plex Mono", monospace';
+      ctx.fillText(`${tr.accuracy}% ACC`, c.x, c.y + 10);
+
+      // Name plaque below progress ring
+      ctx.fillStyle = 'rgba(243, 215, 150, 0.72)';
+      ctx.font = '600 8.5px "IBM Plex Mono", monospace';
+      ctx.fillText(tr.name, c.x, c.y + ringR + 14);
 
       ctx.restore();
     }
@@ -1075,9 +1297,10 @@
         ctx.restore();
       }
 
-      // 7. Physical Escapement Pallet Blades & glowing Node Handles (A & B)
-      this._drawPalletNode(ctx, p.getPalletSegment('A'), 'A', ui.activeNode === 'A', ui.hoverNode === 'A', p.pulseA, ui.time);
-      this._drawPalletNode(ctx, p.getPalletSegment('B'), 'B', ui.activeNode === 'B', ui.hoverNode === 'B', p.pulseB, ui.time);
+      // 7. Physical Escapement Pallet Blades & glowing Node Handles (A & B) with live drawing feedback tint
+      const fb = ui.feedbackState || 'idle';
+      this._drawPalletNode(ctx, p.getPalletSegment('A'), 'A', ui.activeNode === 'A', ui.hoverNode === 'A', p.pulseA, ui.time, fb);
+      this._drawPalletNode(ctx, p.getPalletSegment('B'), 'B', ui.activeNode === 'B', ui.hoverNode === 'B', p.pulseB, ui.time, fb);
     }
 
     _drawTraceRibbon(ctx, pts, rgb, maxWidth) {
@@ -1276,10 +1499,19 @@
       ctx.restore();
     }
 
-    _drawPalletNode(ctx, seg, which, isActive, isHover, pulse, time) {
+    _drawPalletNode(ctx, seg, which, isActive, isHover, pulse, time, feedbackState = 'idle') {
       const isA = which === 'A';
-      const accent = isA ? '#74d4f7' : '#f3d796';
-      const accentRgb = isA ? '116, 212, 247' : '243, 215, 150';
+      const fbAccent =
+        feedbackState === 'perfect' ? '#5cf2b8' : feedbackState === 'off' ? '#ff7c8f' : null;
+      const accent = fbAccent && (isActive || !isA) ? fbAccent : isA ? '#74d4f7' : '#f3d796';
+      const accentRgb =
+        feedbackState === 'perfect' && !isA
+          ? '92, 242, 184'
+          : feedbackState === 'off' && !isA
+            ? '255, 124, 143'
+            : isA
+              ? '116, 212, 247'
+              : '243, 215, 150';
 
       ctx.save();
       ctx.translate(seg.cx, seg.cy);

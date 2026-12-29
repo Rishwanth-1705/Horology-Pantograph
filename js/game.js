@@ -19,6 +19,7 @@
         draggingNode: null,
         showGuide: true,
         hasInteracted: false,
+        feedbackState: 'idle',
         time: 0,
         shake: 0,
         trail: [],
@@ -61,6 +62,8 @@
       this.elCaliber = document.getElementById('levelCaliber');
       this.elObjective = document.getElementById('objectiveText');
       this.elLevelStrip = document.getElementById('levelStrip');
+      this.elTrace = document.getElementById('hudTrace');
+      this.elAcc = document.getElementById('hudAcc');
       this.elPins = document.getElementById('hudPins');
       this.elTicks = document.getElementById('hudTicks');
       this.elRatio = document.getElementById('hudRatio');
@@ -78,8 +81,8 @@
       this.elWinCaliber = document.getElementById('winCaliber');
       this.elWinTitle = document.getElementById('winTitle');
       this.elWinStars = document.getElementById('winStars');
+      this.elWinTrace = document.getElementById('winTrace');
       this.elWinPins = document.getElementById('winPins');
-      this.elWinTicks = document.getElementById('winTicks');
       this.elWinTime = document.getElementById('winTime');
       this.elNextLabel = document.getElementById('btnNextLabel');
     }
@@ -157,9 +160,14 @@
         pinsCollected: 0,
         goal: { ...lvl.goal },
         pantograph,
+        tracer: lvl.blueprintShape
+          ? new BlueprintTracer(lvl.blueprintShape, lvl.pantograph.anchor, lvl.pantograph.ratio)
+          : null,
         flightTime: 0,
       };
 
+      this.levelStartTime = this.ui.time;
+      this.ui.feedbackState = 'idle';
       this.ui.trail = [];
       this.ui.winShown = false;
       this.trajectoryDirty = true;
@@ -177,8 +185,18 @@
       this.audio.unlock();
       this.audio.playDetentUnlock();
       this.state.pantograph.reset();
+      if (this.state.tracer) this.state.tracer.reset();
       this.trajectoryDirty = true;
       this.loadLevel(this.levelIndex, true);
+    }
+
+    clearTrace() {
+      this.audio.unlock();
+      this.audio.playRatchet(6);
+      this.state.pantograph.clearTrace();
+      if (this.state.tracer) this.state.tracer.reset();
+      this.ui.feedbackState = 'idle';
+      this._syncHUD();
     }
 
     launchOrPulse() {
@@ -242,6 +260,14 @@
       const p = this.state.pantograph;
       this.elCaliber.textContent = lvl.caliber;
       this.elObjective.textContent = lvl.objective;
+      if (this.elTrace) {
+        this.elTrace.textContent = this.state.tracer
+          ? `${Math.round(this.state.tracer.coverage * 100)}%`
+          : '—';
+      }
+      if (this.elAcc) {
+        this.elAcc.textContent = this.state.tracer ? `${this.state.tracer.accuracy}%` : '—';
+      }
       this.elPins.textContent = `${this.state.pinsCollected}/${this.state.pins.length}`;
       this.elTicks.textContent = String(this.attempts);
       this.elRatio.textContent = p.getModeLabel();
@@ -281,6 +307,7 @@
       this.elAction.addEventListener('click', () => this.launchOrPulse());
       document.getElementById('btnResetBall').addEventListener('click', () => this.resetBall());
       document.getElementById('btnResetLayout').addEventListener('click', () => this.resetLayout());
+      document.getElementById('btnClearTrace').addEventListener('click', () => this.clearTrace());
       this.elGuide.addEventListener('click', () => {
         this.ui.showGuide = !this.ui.showGuide;
         this._syncHUD();
@@ -383,6 +410,8 @@
         } else if (k === 'r') {
           if (e.shiftKey) this.resetLayout();
           else this.resetBall();
+        } else if (k === 'c') {
+          this.clearTrace();
         } else if (k === 'g') {
           this.ui.showGuide = !this.ui.showGuide;
           this._syncHUD();
@@ -470,33 +499,52 @@
       }
     }
 
-    _showVictory() {
+    _showVictory(reason = 'trace') {
       if (this.ui.winShown) return;
       this.ui.winShown = true;
       this.audio.playVictory();
-      this._spawnSparks(this.state.goal.x, this.state.goal.y, '#ffd978', 38, 280);
-      this._spawnSparks(this.state.goal.x, this.state.goal.y, '#ff7da0', 24, 220);
+      const burstX = reason === 'trace' && this.state.tracer ? this.state.tracer.wallCenter.x : this.state.goal.x;
+      const burstY = reason === 'trace' && this.state.tracer ? this.state.tracer.wallCenter.y : this.state.goal.y;
+      this._spawnSparks(burstX, burstY, '#ffd978', 42, 290);
+      this._spawnSparks(burstX, burstY, '#5cf2b8', 26, 230);
 
+      const tr = this.state.tracer;
       const pins = this.state.pinsCollected;
       const totalPins = this.state.pins.length;
-      const stars = pins >= totalPins ? 3 : pins >= 1 || this.attempts <= 2 ? 2 : 1;
+      const stars =
+        reason === 'trace' && tr
+          ? tr.getStars(pins)
+          : pins >= totalPins
+            ? 3
+            : pins >= 1 || this.attempts <= 2
+              ? 2
+              : 1;
 
       const lvlId = this.state.level.id;
       const prev = this.progress[lvlId] || { stars: 0 };
       if (stars > prev.stars) {
-        this.progress[lvlId] = { stars, pins };
+        this.progress[lvlId] = { stars, pins, accuracy: tr ? tr.accuracy : 100 };
         this._saveProgress();
       }
 
+      const elapsed = Math.max(0.1, this.ui.time - (this.levelStartTime || 0));
       this.elWinCaliber.textContent = `CALIBER ${this.state.level.roman} COMPLETE`;
       this.elWinTitle.textContent =
-        this.levelIndex === this.levels.length - 1 ? 'GRAND MASTERWORK' : 'ESCAPEMENT REGULATED';
+        reason === 'trace'
+          ? this.levelIndex === this.levels.length - 1
+            ? 'MASTERPIECE ENGRAVED'
+            : 'BLUEPRINT ENGRAVED'
+          : this.levelIndex === this.levels.length - 1
+            ? 'GRAND MASTERWORK'
+            : 'ESCAPEMENT REGULATED';
       this.elWinStars.innerHTML = [1, 2, 3]
         .map((n) => `<span class="${n <= stars ? 'star-lit' : ''}">&#9733;</span>`)
         .join('');
-      this.elWinPins.textContent = `${pins}/${totalPins}`;
-      this.elWinTicks.textContent = String(this.attempts);
-      this.elWinTime.textContent = `${this.state.flightTime.toFixed(1)}s`;
+      if (this.elWinTrace) {
+        this.elWinTrace.textContent = tr ? `${Math.round(tr.coverage * 100)}%` : '—';
+      }
+      this.elWinPins.textContent = tr ? `${tr.accuracy}%` : `${pins}/${totalPins}`;
+      this.elWinTime.textContent = `${elapsed.toFixed(1)}s`;
       this.elNextLabel.textContent =
         this.levelIndex === this.levels.length - 1 ? 'PLAY CALIBER I' : 'NEXT CALIBER';
       this.elWinOverlay.classList.remove('hidden');
@@ -539,7 +587,7 @@
             this._syncHUD();
             break;
           case 'goal':
-            this._showVictory();
+            this._showVictory('goal');
             break;
           case 'out':
             this.audio.playBrassHit(0.45);
@@ -589,6 +637,39 @@
       // Advance decorative parallax gears
       for (const dg of this.state.decorGears) {
         dg.angle += dg.omega * dt;
+      }
+
+      // Interactive blueprint outline tracing & live accuracy detection on giant walls!
+      if (this.state.tracer && !this.ui.winShown) {
+        const isMoving =
+          this.ui.draggingNode !== null ||
+          Math.hypot(p.velA.x, p.velA.y) > 8 ||
+          Math.hypot(p.velB.x, p.velB.y) > 8;
+        const trRes = this.state.tracer.sample(p.nodeA, p.nodeB, isMoving, this.ui.time);
+        this.ui.feedbackState = trRes.state || 'idle';
+        if (trRes.newlyLit > 0) {
+          this.audio.playPin(Math.floor(this.state.tracer.coverage * 4));
+          for (const hp of trRes.hitPoints || []) {
+            this._spawnSparks(hp.x, hp.y, '#5cf2b8', 5, 110);
+          }
+          if (trRes.edgeCompleted) {
+            this.audio.playDetentUnlock();
+            this.ui.shake = Math.max(this.ui.shake, 0.22);
+          }
+          this._syncHUD();
+        } else if (isMoving) {
+          // Keep live accuracy readout responsive while tracing
+          if (this.elAcc && this.state.tracer) {
+            this.elAcc.textContent = `${this.state.tracer.accuracy}%`;
+          }
+          // Subtle off-line spark visual cue
+          if (trRes.state === 'off' && Math.random() < 0.16) {
+            this._spawnSparks(p.nodeB.x, p.nodeB.y, '#ff7c8f', 1, 55);
+          }
+        }
+        if (trRes.completedNow) {
+          this._showVictory('trace');
+        }
       }
 
       // Step physics simulation
