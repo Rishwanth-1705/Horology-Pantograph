@@ -354,6 +354,57 @@ button {
   color: var(--text-main);
 }
 
+.scale-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  background: rgba(8, 17, 26, 0.72);
+  border: 1px solid rgba(116, 212, 247, 0.3);
+  border-radius: 4px;
+}
+
+.scale-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 78px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(116, 212, 247, 0.45), rgba(243, 215, 150, 0.75));
+  outline: none;
+  cursor: pointer;
+}
+
+.scale-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff2c6, #c99438);
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 0 8px rgba(243, 215, 150, 0.55);
+  cursor: grab;
+}
+
+.scale-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff2c6, #c99438);
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 0 8px rgba(243, 215, 150, 0.55);
+  cursor: grab;
+}
+
+.scale-val {
+  min-width: 40px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--brass-hi);
+}
+
 .primary-btn {
   display: inline-flex;
   align-items: center;
@@ -540,6 +591,12 @@ kbd {
   display: flex;
   justify-content: center;
   gap: 12px;
+}
+
+@media (max-width: 1020px) {
+  .scale-slider {
+    display: none;
+  }
 }
 
 @media (max-width: 900px) {

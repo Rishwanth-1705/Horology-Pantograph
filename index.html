@@ -70,6 +70,13 @@
           <span class="tilt-val" id="hudTilt">0&deg;</span>
           <button class="mini-btn" id="btnTiltCW" type="button" aria-label="Tilt clockwise">+</button>
         </div>
+        <div class="scale-control" title="Pantograph Linkage Scale ([ / ] or Shift+Wheel)">
+          <span class="stat-label">SCALE</span>
+          <button class="mini-btn" id="btnScaleDown" type="button" aria-label="Decrease pantograph scale">&minus;</button>
+          <input id="scaleSlider" class="scale-slider" type="range" min="1.2" max="2.35" step="0.05" value="1.65" aria-label="Pantograph scale ratio" />
+          <span class="scale-val" id="hudScale">1.65&times;</span>
+          <button class="mini-btn" id="btnScaleUp" type="button" aria-label="Increase pantograph scale">+</button>
+        </div>
       </div>
 
       <div class="action-group">
@@ -92,6 +99,7 @@
     <!-- Compact Keyboard Legend -->
     <div class="key-legend" aria-hidden="true">
       <span><kbd>DRAG</kbd> / <kbd>WASD</kbd> Move Node</span>
+      <span><kbd>[</kbd><kbd>]</kbd> Scale Linkage</span>
       <span><kbd>TAB</kbd> Switch A/B</span>
       <span><kbd>Q</kbd><kbd>E</kbd> / <kbd>WHEEL</kbd> Tilt</span>
       <span><kbd>SPACE</kbd> Release &middot; Pulse</span>

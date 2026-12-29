@@ -204,9 +204,12 @@
         this._drawGear(ctx, dg.x, dg.y, dg.r, dg.teeth, dg.angle, dg.color, 6, dg.alpha, false);
       }
 
-      // 3. Miniature cyanotype blueprint schematics
+      // 3. Miniature cyanotype blueprint schematics & interactive Blueprint Control Pad under Node A
       for (const bp of state.blueprints) {
         this._drawBlueprint(ctx, bp, ui.time);
+      }
+      if (state.level.blueprintPad) {
+        this._drawBlueprintPad(ctx, state.level.blueprintPad, state, ui.time);
       }
 
       // 4. Detent-to-Gate blueprint wire links
@@ -892,17 +895,126 @@
       ctx.restore();
     }
 
+    /* Interactive Miniature Blueprint Drafting Pad directly beneath Control Node A */
+    _drawBlueprintPad(ctx, pad, state, time) {
+      const p = state.pantograph;
+      ctx.save();
+
+      // Soft blueprint table drop shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      this._roundRect(ctx, pad.x + 5, pad.y + 6, pad.w, pad.h, 8);
+      ctx.fill();
+
+      // Deep cyanotype drafting surface
+      const bg = ctx.createLinearGradient(pad.x, pad.y, pad.x + pad.w, pad.y + pad.h);
+      bg.addColorStop(0, 'rgba(11, 48, 82, 0.72)');
+      bg.addColorStop(1, 'rgba(7, 31, 56, 0.68)');
+      this._roundRect(ctx, pad.x, pad.y, pad.w, pad.h, 8);
+      ctx.fillStyle = bg;
+      ctx.fill();
+
+      // Crisp inner drafting grid
+      ctx.save();
+      this._roundRect(ctx, pad.x, pad.y, pad.w, pad.h, 8);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(128, 220, 255, 0.14)';
+      ctx.lineWidth = 0.8;
+      for (let gx = pad.x + 20; gx < pad.x + pad.w; gx += 20) {
+        ctx.beginPath();
+        ctx.moveTo(gx, pad.y);
+        ctx.lineTo(gx, pad.y + pad.h);
+        ctx.stroke();
+      }
+      for (let gy = pad.y + 20; gy < pad.y + pad.h; gy += 20) {
+        ctx.beginPath();
+        ctx.moveTo(pad.x, gy);
+        ctx.lineTo(pad.x + pad.w, gy);
+        ctx.stroke();
+      }
+
+      // Miniature projected silhouettes of the GIANT WALLS mapped inversely into Blueprint Space!
+      const invR = 1 / p.ratio;
+      const O = p.anchor;
+      ctx.strokeStyle = 'rgba(243, 215, 150, 0.24)';
+      ctx.fillStyle = 'rgba(243, 215, 150, 0.06)';
+      ctx.lineWidth = 1;
+      for (const w of state.walls) {
+        const mx = O.x + (w.x - O.x) * invR;
+        const my = O.y + (w.y - O.y) * invR;
+        const mw = w.w * Math.abs(invR);
+        const mh = w.h * Math.abs(invR);
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(w.angle || 0);
+        ctx.fillRect(-mw * 0.5, -mh * 0.5, mw, mh);
+        ctx.strokeRect(-mw * 0.5, -mh * 0.5, mw, mh);
+        ctx.restore();
+      }
+
+      // Miniature target reticle on blueprint (subtle guide for Control Stylus A)
+      if (pad.targetA) {
+        const tx = pad.targetA.x;
+        const ty = pad.targetA.y;
+        const pr = 11 + Math.sin(time * 3.8) * 3;
+        ctx.strokeStyle = 'rgba(116, 212, 247, 0.58)';
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(tx, ty, pr, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(tx - 6, ty);
+        ctx.lineTo(tx + 6, ty);
+        ctx.moveTo(tx, ty - 6);
+        ctx.lineTo(tx, ty + 6);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Brass-trimmed blueprint border & corner thumbtacks
+      this._roundRect(ctx, pad.x, pad.y, pad.w, pad.h, 8);
+      ctx.strokeStyle = 'rgba(116, 212, 247, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      this._drawScrew(ctx, pad.x + 11, pad.y + 11, 3.6, 0.4);
+      this._drawScrew(ctx, pad.x + pad.w - 11, pad.y + 11, 3.6, 1.3);
+      this._drawScrew(ctx, pad.x + 11, pad.y + pad.h - 11, 3.6, 2.2);
+      this._drawScrew(ctx, pad.x + pad.w - 11, pad.y + pad.h - 11, 3.6, 0.8);
+
+      // Crisp header & live ratio footer
+      ctx.fillStyle = 'rgba(195, 240, 255, 0.86)';
+      ctx.font = '600 9.5px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(pad.title || 'MINI BLUEPRINT', pad.x + 22, pad.y + 16);
+
+      ctx.fillStyle = 'rgba(243, 215, 150, 0.72)';
+      ctx.font = '500 8.5px "IBM Plex Mono", monospace';
+      ctx.fillText(`${pad.sub || ''}  [${p.getModeLabel()}]`, pad.x + 22, pad.y + pad.h - 9);
+
+      ctx.restore();
+    }
+
     _drawPantograph(ctx, p, ui) {
       const linkage = p.getLinkageJoints();
       const O = p.anchor;
       const A = p.nodeA;
       const B = p.nodeB;
 
-      // Blueprint collinear locus guide line (O — A — B)
+      // 1. Synchronized dual trace ribbons (cyan miniature ink A -> giant gold projection B!)
+      if (p.traceA && p.traceA.length > 1) {
+        this._drawTraceRibbon(ctx, p.traceA, '116, 212, 247', 2.4);
+        this._drawTraceRibbon(ctx, p.traceB, '243, 215, 150', 3.4);
+      }
+
+      // 2. Blueprint collinear projection ray (O — A — B)
       ctx.save();
-      ctx.strokeStyle = 'rgba(116, 212, 247, 0.28)';
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = p.ratioPulse > 0.05
+        ? `rgba(243, 215, 150, ${0.35 + p.ratioPulse * 0.45})`
+        : 'rgba(116, 212, 247, 0.34)';
+      ctx.lineWidth = p.ratioPulse > 0.05 ? 2 : 1.3;
+      ctx.setLineDash([6, 5]);
       ctx.beginPath();
       if (p.ratio > 0) {
         ctx.moveTo(O.x, O.y);
@@ -913,66 +1025,197 @@
       }
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Live scale ratio badge hovering near the midpoint of the projection ray
+      const midX = (A.x + B.x) * 0.5;
+      const midY = (A.y + B.y) * 0.5 - 14;
+      const badgeTxt = `×${Math.abs(p.ratio).toFixed(2)}`;
+      ctx.fillStyle = 'rgba(9, 19, 29, 0.8)';
+      this._roundRect(ctx, midX - 24, midY - 9, 48, 18, 4);
+      ctx.fill();
+      ctx.strokeStyle = p.ratioPulse > 0.05 ? '#ffe291' : 'rgba(243, 215, 150, 0.42)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = p.ratioPulse > 0.05 ? '#fff1be' : '#f3d796';
+      ctx.font = '600 9.5px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeTxt, midX, midY + 0.5);
       ctx.restore();
 
-      // Articulated 4-bar brass linkage arms (behind the glass/pallet plane)
+      // 3. Articulated 4-bar brass linkage arms with engraved ratio ruler ticks
       for (const bar of linkage.bars) {
-        this._drawLinkageBar(ctx, bar.p1, bar.p2, bar.width, bar.role);
+        this._drawLinkageBar(ctx, bar.p1, bar.p2, bar.width, bar.role, bar.hasRuler);
       }
 
-      // Joint pivot pins (brass with ruby cap jewels!)
-      for (const pv of linkage.pivots) {
-        const isAnchor = pv === O;
-        const pr = isAnchor ? 13 : 7;
-        ctx.beginPath();
-        ctx.arc(pv.x + 2, pv.y + 3, pr, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-        ctx.fill();
-
-        const pg = ctx.createRadialGradient(pv.x - 3, pv.y - 3, 1, pv.x, pv.y, pr);
-        pg.addColorStop(0, '#fae6b2');
-        pg.addColorStop(1, '#7c561e');
-        ctx.beginPath();
-        ctx.arc(pv.x, pv.y, pr, 0, Math.PI * 2);
-        ctx.fillStyle = pg;
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,245,215,0.55)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-
-        // Anchor rosette ring
-        if (isAnchor) {
-          ctx.beginPath();
-          ctx.arc(pv.x, pv.y, pr + 6, 0, Math.PI * 2);
-          ctx.strokeStyle = 'rgba(243, 215, 150, 0.5)';
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([4, 4]);
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          ctx.beginPath();
-          ctx.arc(pv.x, pv.y, 4.5, 0, Math.PI * 2);
-          ctx.fillStyle = '#e03b60';
-          ctx.fill();
-
-          ctx.fillStyle = 'rgba(243, 215, 150, 0.78)';
-          ctx.font = '600 9px "IBM Plex Mono", monospace';
-          ctx.textAlign = 'center';
-          ctx.fillText('PIVOT O', pv.x, pv.y - 23);
-        } else {
-          ctx.beginPath();
-          ctx.arc(pv.x, pv.y, 2.8, 0, Math.PI * 2);
-          ctx.fillStyle = '#18324a';
-          ctx.fill();
+      // 4. Sliding calibrated brass trunnion collars (with thumbscrews!)
+      if (linkage.collars) {
+        for (const col of linkage.collars) {
+          this._drawSlidingCollar(ctx, col, p.ratioPulse);
         }
       }
 
-      // Draw physical Escapement Pallet Blades & glowing Node Handles (A & B)
+      // 5. Realistic stepped pivot connections (bolted rosette anchor O, steel washers, ruby caps)
+      for (const pvObj of linkage.pivots) {
+        const pv = pvObj.pt || pvObj;
+        const kind = pvObj.kind || 'elbow';
+        this._drawPivotJoint(ctx, pv, kind);
+      }
+
+      // 6. Tactile wall-collision bump ripple when linked Node A or Node B hits a giant wall
+      if (p.lastBump) {
+        const b = p.lastBump;
+        ctx.save();
+        const r = 10 + (1 - b.life) * 26;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 224, 140, ${b.life * 0.85})`;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 7. Physical Escapement Pallet Blades & glowing Node Handles (A & B)
       this._drawPalletNode(ctx, p.getPalletSegment('A'), 'A', ui.activeNode === 'A', ui.hoverNode === 'A', p.pulseA, ui.time);
       this._drawPalletNode(ctx, p.getPalletSegment('B'), 'B', ui.activeNode === 'B', ui.hoverNode === 'B', p.pulseB, ui.time);
     }
 
-    _drawLinkageBar(ctx, p1, p2, width, role) {
+    _drawTraceRibbon(ctx, pts, rgb, maxWidth) {
+      if (pts.length < 2) return;
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 0; i < pts.length - 1; i++) {
+        const t = i / (pts.length - 1);
+        ctx.beginPath();
+        ctx.moveTo(pts[i].x, pts[i].y);
+        ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+        ctx.strokeStyle = `rgba(${rgb}, ${t * 0.55})`;
+        ctx.lineWidth = 0.8 + t * maxWidth;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawSlidingCollar(ctx, col, pulse) {
+      const dx = col.barEnd.x - col.barStart.x;
+      const dy = col.barEnd.y - col.barStart.y;
+      const ang = Math.atan2(dy, dx);
+      ctx.save();
+      ctx.translate(col.pt.x, col.pt.y);
+      ctx.rotate(ang);
+
+      // Collar housing shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
+      this._roundRect(ctx, -12, -10, 26, 22, 4);
+      ctx.fill();
+
+      // Machined brass clamping sleeve
+      const g = ctx.createLinearGradient(0, -10, 0, 10);
+      g.addColorStop(0, pulse > 0.1 ? '#fff0b8' : '#f2d58e');
+      g.addColorStop(0.5, '#b68535');
+      g.addColorStop(1, '#583b14');
+      this._roundRect(ctx, -13, -10, 26, 20, 4);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = pulse > 0.1 ? '#ffffff' : 'rgba(255, 244, 210, 0.65)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Knurled locking thumbscrew protruding off side of collar
+      ctx.fillStyle = '#d4a652';
+      ctx.fillRect(-3, -17, 6, 7);
+      ctx.fillStyle = '#fae5ae';
+      this._roundRect(ctx, -6, -21, 12, 5, 2);
+      ctx.fill();
+      ctx.strokeStyle = '#5c3e14';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    _drawPivotJoint(ctx, pv, kind) {
+      const isAnchor = kind === 'anchor';
+      const pr = isAnchor ? 16 : kind === 'elbow' ? 9.5 : 7;
+
+      // Grounded cast shadow
+      ctx.beginPath();
+      ctx.arc(pv.x + 2, pv.y + 4, pr + (isAnchor ? 5 : 0), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+      ctx.fill();
+
+      // Bolted flange mounting plate for fixed Anchor Pivot O
+      if (isAnchor) {
+        ctx.beginPath();
+        ctx.arc(pv.x, pv.y, pr + 6, 0, Math.PI * 2);
+        const fg = ctx.createRadialGradient(pv.x - 5, pv.y - 5, 2, pv.x, pv.y, pr + 6);
+        fg.addColorStop(0, '#6a8ba8');
+        fg.addColorStop(1, '#1d3247');
+        ctx.fillStyle = fg;
+        ctx.fill();
+        ctx.strokeStyle = '#f3d796';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        // 4 tiny mounting bolts on flange ring
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+          const bx = pv.x + Math.cos(a) * (pr + 2);
+          const by = pv.y + Math.sin(a) * (pr + 2);
+          ctx.beginPath();
+          ctx.arc(bx, by, 2.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#f3d796';
+          ctx.fill();
+        }
+      }
+
+      // Outer stepped brass washer
+      const pg = ctx.createRadialGradient(pv.x - 3, pv.y - 3, 1, pv.x, pv.y, pr);
+      pg.addColorStop(0, '#fce9b8');
+      pg.addColorStop(0.65, '#b88836');
+      pg.addColorStop(1, '#5d3e14');
+      ctx.beginPath();
+      ctx.arc(pv.x, pv.y, pr, 0, Math.PI * 2);
+      ctx.fillStyle = pg;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 246, 218, 0.6)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Inner steel bushing + ruby cap jewel
+      if (isAnchor || kind === 'elbow') {
+        const innerR = pr * 0.45;
+        const jg = ctx.createRadialGradient(pv.x - 1.5, pv.y - 1.5, 0.5, pv.x, pv.y, innerR);
+        jg.addColorStop(0, '#ffb4c6');
+        jg.addColorStop(0.5, '#e0335d');
+        jg.addColorStop(1, '#680822');
+        ctx.beginPath();
+        ctx.arc(pv.x, pv.y, innerR, 0, Math.PI * 2);
+        ctx.fillStyle = jg;
+        ctx.fill();
+      } else {
+        // Slotted steel retaining pin on collar pivot
+        ctx.beginPath();
+        ctx.arc(pv.x, pv.y, 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = '#7ea3c2';
+        ctx.fill();
+        ctx.strokeStyle = '#182b3d';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pv.x - 2.6, pv.y - 1.2);
+        ctx.lineTo(pv.x + 2.6, pv.y + 1.2);
+        ctx.stroke();
+      }
+
+      if (isAnchor) {
+        ctx.fillStyle = 'rgba(243, 215, 150, 0.88)';
+        ctx.font = '600 9px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('PIVOT O', pv.x, pv.y - 28);
+      }
+    }
+
+    _drawLinkageBar(ctx, p1, p2, width, role, hasRuler) {
       const dx = p2.x - p1.x;
       const dy = p2.y - p1.y;
       const len = Math.hypot(dx, dy);
@@ -983,39 +1226,52 @@
       ctx.rotate(ang);
 
       // Recessed shadow
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
-      this._roundRect(ctx, -width * 0.5 + 2, -width * 0.5 + 4, len + width, width, width * 0.5);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+      this._roundRect(ctx, -width * 0.5 + 2, -width * 0.5 + 5, len + width, width, width * 0.5);
       ctx.fill();
 
       // Bar gradient
       const grad = ctx.createLinearGradient(0, -width * 0.5, 0, width * 0.5);
       if (role === 'primary') {
-        grad.addColorStop(0, '#f0d48f');
-        grad.addColorStop(0.5, '#b8893a');
-        grad.addColorStop(1, '#5e4016');
+        grad.addColorStop(0, '#f3d997');
+        grad.addColorStop(0.5, '#be8f3e');
+        grad.addColorStop(1, '#5d3e15');
       } else if (role === 'tie') {
-        grad.addColorStop(0, '#8cc8ea');
+        grad.addColorStop(0, '#9bd2f2');
         grad.addColorStop(1, '#264f6d');
       } else {
-        grad.addColorStop(0, '#a8c6df');
-        grad.addColorStop(0.5, '#587894');
-        grad.addColorStop(1, '#273d52');
+        grad.addColorStop(0, '#b3cee5');
+        grad.addColorStop(0.5, '#5b7c98');
+        grad.addColorStop(1, '#263c50');
       }
       this._roundRect(ctx, -width * 0.5, -width * 0.5, len + width, width, width * 0.5);
       ctx.fillStyle = grad;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 244, 214, 0.35)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255, 245, 218, 0.38)';
+      ctx.lineWidth = 1.1;
       ctx.stroke();
 
-      // Central milled slot along primary bars
+      // Central milled guide slot along bars
       if (role !== 'tie' && len > 46) {
         ctx.beginPath();
         ctx.moveTo(16, 0);
         ctx.lineTo(len - 16, 0);
         ctx.strokeStyle = 'rgba(10, 20, 30, 0.42)';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.2;
         ctx.stroke();
+      }
+
+      // Calibrated vernier scale ruler ticks along primary pantograph arms!
+      if (hasRuler && len > 70) {
+        ctx.strokeStyle = 'rgba(42, 26, 8, 0.55)';
+        ctx.lineWidth = 1;
+        for (let rx = 24; rx < len - 22; rx += 14) {
+          const major = ((rx - 24) / 14) % 3 === 0;
+          ctx.beginPath();
+          ctx.moveTo(rx, -width * 0.44);
+          ctx.lineTo(rx, -width * 0.44 + (major ? 4.5 : 2.6));
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }

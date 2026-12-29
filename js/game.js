@@ -65,6 +65,8 @@
       this.elTicks = document.getElementById('hudTicks');
       this.elRatio = document.getElementById('hudRatio');
       this.elTilt = document.getElementById('hudTilt');
+      this.elScaleSlider = document.getElementById('scaleSlider');
+      this.elScaleVal = document.getElementById('hudScale');
       this.elMute = document.getElementById('btnMute');
       this.elMuteIcon = document.getElementById('muteIcon');
       this.elNodeA = document.getElementById('btnNodeA');
@@ -226,15 +228,35 @@
       this._syncHUD();
     }
 
+    adjustScale(delta) {
+      this.audio.unlock();
+      this.state.pantograph.adjustRatio(delta, false);
+      this.ui.hasInteracted = true;
+      this.trajectoryDirty = true;
+      this.audio.playRatchet(10);
+      this._syncHUD();
+    }
+
     _syncHUD() {
       const lvl = this.state.level;
+      const p = this.state.pantograph;
       this.elCaliber.textContent = lvl.caliber;
       this.elObjective.textContent = lvl.objective;
       this.elPins.textContent = `${this.state.pinsCollected}/${this.state.pins.length}`;
       this.elTicks.textContent = String(this.attempts);
-      this.elRatio.textContent = this.state.pantograph.getModeLabel();
+      this.elRatio.textContent = p.getModeLabel();
 
-      const ang = this.ui.activeNode === 'A' ? this.state.pantograph.angleA : this.state.pantograph.angleB;
+      // Sync live SCALE ratio slider & readout
+      if (this.elScaleSlider) {
+        this.elScaleSlider.min = p.minRatioMag.toFixed(2);
+        this.elScaleSlider.max = p.maxRatioMag.toFixed(2);
+        this.elScaleSlider.value = Math.abs(p.targetRatio).toFixed(2);
+      }
+      if (this.elScaleVal) {
+        this.elScaleVal.textContent = `${Math.abs(p.targetRatio).toFixed(2)}×`;
+      }
+
+      const ang = this.ui.activeNode === 'A' ? p.targetAngleA : p.targetAngleB;
       this.elTilt.textContent = `${Math.round((ang * 180) / Math.PI)}°`;
 
       this.elNodeA.classList.toggle('active', this.ui.activeNode === 'A');
@@ -267,6 +289,16 @@
       this.elNodeB.addEventListener('click', () => this.setActiveNode('B'));
       document.getElementById('btnTiltCCW').addEventListener('click', () => this.tiltActive(-0.08));
       document.getElementById('btnTiltCW').addEventListener('click', () => this.tiltActive(0.08));
+      document.getElementById('btnScaleDown').addEventListener('click', () => this.adjustScale(-0.08));
+      document.getElementById('btnScaleUp').addEventListener('click', () => this.adjustScale(0.08));
+      this.elScaleSlider.addEventListener('input', (e) => {
+        this.audio.unlock();
+        this.state.pantograph.setRatio(parseFloat(e.target.value), false);
+        this.ui.hasInteracted = true;
+        this.trajectoryDirty = true;
+        this.audio.playRatchet(8);
+        this._syncHUD();
+      });
       document.getElementById('btnReplay').addEventListener('click', () => this.resetBall());
       document.getElementById('btnNextLevel').addEventListener('click', () => this.nextLevel());
       this.elMute.addEventListener('click', () => {
@@ -297,9 +329,9 @@
         const pt = this.renderer.screenToWorld(e.clientX, e.clientY);
         if (this.ui.draggingNode) {
           if (this.ui.draggingNode === 'A') {
-            this.state.pantograph.setNodeA(pt.x, pt.y);
+            this.state.pantograph.setTargetA(pt.x, pt.y);
           } else {
-            this.state.pantograph.setNodeB(pt.x, pt.y);
+            this.state.pantograph.setTargetB(pt.x, pt.y);
           }
           this.trajectoryDirty = true;
           this.audio.playRatchet(12);
@@ -320,13 +352,17 @@
       this.canvas.addEventListener('pointerup', endDrag);
       this.canvas.addEventListener('pointercancel', endDrag);
 
-      // Mouse Wheel tilts active pallet stone blade
+      // Mouse Wheel tilts active pallet stone blade (Shift+Wheel adjusts pantograph SCALE!)
       this.canvas.addEventListener(
         'wheel',
         (e) => {
           e.preventDefault();
           const dir = Math.sign(e.deltaY);
-          this.tiltActive(dir * 0.065);
+          if (e.shiftKey) {
+            this.adjustScale(-dir * 0.06);
+          } else {
+            this.tiltActive(dir * 0.065);
+          }
         },
         { passive: false }
       );
@@ -379,12 +415,27 @@
         my = (my / mag) * speed;
         const p = this.state.pantograph;
         if (this.ui.activeNode === 'A') {
-          p.setNodeA(p.nodeA.x + mx, p.nodeA.y + my);
+          p.setTargetA(p.targetA.x + mx, p.targetA.y + my);
         } else {
-          p.setNodeB(p.nodeB.x + mx, p.nodeB.y + my);
+          const tbX = p.anchor.x + (p.targetA.x - p.anchor.x) * p.targetRatio;
+          const tbY = p.anchor.y + (p.targetA.y - p.anchor.y) * p.targetRatio;
+          p.setTargetB(tbX + mx, tbY + my);
         }
         this.ui.hasInteracted = true;
         this.trajectoryDirty = true;
+      }
+
+      if (this.keys.has('[')) {
+        this.state.pantograph.adjustRatio(-0.85 * dt, false);
+        this.ui.hasInteracted = true;
+        this.trajectoryDirty = true;
+        this._syncHUD();
+      }
+      if (this.keys.has(']')) {
+        this.state.pantograph.adjustRatio(0.85 * dt, false);
+        this.ui.hasInteracted = true;
+        this.trajectoryDirty = true;
+        this._syncHUD();
       }
 
       if (this.keys.has('q')) {
@@ -510,9 +561,30 @@
         this.audio.playTick();
       }
 
-      // Keyboard movement & pantograph velocity update
+      // Smoothly update linked pantograph + resolve real wall collisions (Node A & B vs giant walls/gates)
       this._handleKeyboardMove(dt);
-      this.state.pantograph.updateVelocities(dt);
+      const nodeColliders = [
+        ...this.state.walls,
+        ...this.state.gates.filter((g) => g.openProgress < 0.88),
+      ];
+      const bump = this.state.pantograph.stepSmooth(dt, nodeColliders);
+      if (bump) {
+        this.audio.playBrassHit(0.28);
+        this._spawnSparks(bump.x, bump.y, '#ffe291', 5, 85);
+        this.ui.shake = Math.max(this.ui.shake, 0.14);
+        this.trajectoryDirty = true;
+      }
+
+      // Keep trajectory preview fresh while smooth linkage is still gliding toward target
+      const p = this.state.pantograph;
+      const gliding =
+        Math.hypot(p.targetA.x - p.nodeA.x, p.targetA.y - p.nodeA.y) > 0.4 ||
+        Math.abs(p.targetRatio - p.ratio) > 0.004 ||
+        Math.abs(p.targetAngleA - p.angleA) > 0.003 ||
+        Math.abs(p.targetAngleB - p.angleB) > 0.003;
+      if (gliding && !this.state.ball.launched) {
+        this.trajectoryDirty = true;
+      }
 
       // Advance decorative parallax gears
       for (const dg of this.state.decorGears) {
