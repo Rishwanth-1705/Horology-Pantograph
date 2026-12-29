@@ -10,6 +10,7 @@
       this.ctx = canvas.getContext('2d');
       this.worldW = WORLD_W;
       this.worldH = WORLD_H;
+      this.goldenTheme = false;
       this.dpr = 1;
       this.viewScale = 1;
       this.viewOffsetX = 0;
@@ -18,10 +19,11 @@
       this.resize();
     }
 
-    setWorldSize(w, h) {
-      if (this.worldW === w && this.worldH === h && this.bgCanvas) return;
+    setWorldSize(w, h, goldenTheme = false) {
+      if (this.worldW === w && this.worldH === h && this.goldenTheme === goldenTheme && this.bgCanvas) return;
       this.worldW = w;
       this.worldH = h;
+      this.goldenTheme = !!goldenTheme;
       this.resize();
     }
 
@@ -66,13 +68,20 @@
       const ctx = c.getContext('2d');
 
       const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.48, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.62);
-      bgGrad.addColorStop(0, '#162c42');
-      bgGrad.addColorStop(0.55, '#0e1f30');
-      bgGrad.addColorStop(1, '#07111b');
+      if (this.goldenTheme) {
+        // Massive radiant antique golden pocket-watch mechanism plate!
+        bgGrad.addColorStop(0, '#4a3514');
+        bgGrad.addColorStop(0.55, '#2b1e0a');
+        bgGrad.addColorStop(1, '#120c04');
+      } else {
+        bgGrad.addColorStop(0, '#162c42');
+        bgGrad.addColorStop(0.55, '#0e1f30');
+        bgGrad.addColorStop(1, '#07111b');
+      }
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, H);
 
-      ctx.strokeStyle = 'rgba(116, 212, 247, 0.045)';
+      ctx.strokeStyle = this.goldenTheme ? 'rgba(255, 224, 140, 0.08)' : 'rgba(116, 212, 247, 0.045)';
       ctx.lineWidth = 1;
       for (let x = 0; x <= W; x += 40) {
         ctx.beginPath();
@@ -1949,7 +1958,7 @@
       if (state.water && state.water.enabled) {
         const secs = Math.max(0, Math.ceil(state.water.nextSurgeIn));
         if (secs <= 3) alerts.push({ text: `WATER SURGE ${secs}s`, color: '#ff8ca0' });
-        const subCount = ['B', 'C', 'D'].filter((k) => ui.submergedNodes && ui.submergedNodes[k]).length;
+        const subCount = ['B', 'C', 'D', 'E'].filter((k) => ui.submergedNodes && ui.submergedNodes[k]).length;
         if (subCount > 0) alerts.push({ text: `${subCount} NODE${subCount > 1 ? 'S' : ''} SUBMERGED`, color: '#7be8ff' });
       }
       if (state.hazards && state.hazards.some((h) => h.phase === 'warn' || h.phase === 'slip')) {
@@ -2094,7 +2103,7 @@
 
       // Live traveling synchronization pulse beads along collinear ray (shows linked motion A→B→C→D!)
       const startPt = p.ratio > 0 ? O : A;
-      const pulseCount = p.fourNode ? 4 : p.multiNode ? 3 : 2;
+      const pulseCount = p.fiveNode ? 5 : p.fourNode ? 4 : p.multiNode ? 3 : 2;
       for (let i = 0; i < pulseCount; i++) {
         const f = (ui.time * 0.9 + i / pulseCount) % 1;
         const px = startPt.x + (out.x - startPt.x) * f;
@@ -2159,7 +2168,10 @@
         this._drawPalletNode(ctx, p.getPalletSegment('C'), 'C', ui.activeNode === 'C', ui.hoverNode === 'C', p.pulseC, ui.time, p.fourNode ? 'idle' : fb, p.fourNode, !!sub.C);
       }
       if (p.fourNode) {
-        this._drawPalletNode(ctx, p.getPalletSegment('D'), 'D', ui.activeNode === 'D', ui.hoverNode === 'D', p.pulseD, ui.time, fb, false, !!sub.D);
+        this._drawPalletNode(ctx, p.getPalletSegment('D'), 'D', ui.activeNode === 'D', ui.hoverNode === 'D', p.pulseD, ui.time, p.fiveNode ? 'idle' : fb, p.fiveNode, !!sub.D);
+      }
+      if (p.fiveNode) {
+        this._drawPalletNode(ctx, p.getPalletSegment('E'), 'E', ui.activeNode === 'E', ui.hoverNode === 'E', p.pulseE, ui.time, fb, false, !!sub.E);
       }
     }
 
@@ -2338,6 +2350,10 @@
         grad.addColorStop(0, '#f4bc9e');
         grad.addColorStop(0.5, '#a86545');
         grad.addColorStop(1, '#4f2a19');
+      } else if (role === 'relay3') {
+        grad.addColorStop(0, '#9ff2d8');
+        grad.addColorStop(0.5, '#3b8f7a');
+        grad.addColorStop(1, '#19473b');
       } else {
         grad.addColorStop(0, '#b3cee5');
         grad.addColorStop(0.5, '#5b7c98');
@@ -2415,27 +2431,36 @@
       const isA = which === 'A';
       const isC = which === 'C';
       const isD = which === 'D';
-      const isOut = isD || (isC && !isRelay) || (!isA && !isRelay && !isC && !isD);
+      const isE = which === 'E';
+      const isOut = isE || (isD && !isRelay) || (isC && !isRelay) || (!isA && !isRelay && !isC && !isD && !isE);
       const fbAccent =
         feedbackState === 'perfect' ? '#5cf2b8' : feedbackState === 'off' ? '#ff7c8f' : null;
       const baseAccent = isSubmerged
         ? '#5fa7c9'
         : isA
           ? '#74d4f7'
-          : isRelay && isC
-            ? '#f2a882'
-            : isRelay
-              ? '#bfa8ff'
-              : '#f3d796';
+          : isRelay && isD
+            ? '#7cead0'
+            : isRelay && isC
+              ? '#f2a882'
+              : isRelay
+                ? '#bfa8ff'
+                : isE
+                  ? '#ffe680'
+                  : '#f3d796';
       const baseRgb = isSubmerged
         ? '95, 167, 201'
         : isA
           ? '116, 212, 247'
-          : isRelay && isC
-            ? '242, 168, 130'
-            : isRelay
-              ? '191, 168, 255'
-              : '243, 215, 150';
+          : isRelay && isD
+            ? '124, 234, 208'
+            : isRelay && isC
+              ? '242, 168, 130'
+              : isRelay
+                ? '191, 168, 255'
+                : isE
+                  ? '255, 230, 128'
+                  : '243, 215, 150';
       const accent = !isSubmerged && fbAccent && (isActive || isOut) ? fbAccent : baseAccent;
       const accentRgb =
         !isSubmerged && feedbackState === 'perfect' && isOut

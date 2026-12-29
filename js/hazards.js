@@ -108,6 +108,9 @@
       if (pantograph.fourNode) {
         checks.push({ key: 'D', node: pantograph.nodeD, r: 18 });
       }
+      if (pantograph.fiveNode) {
+        checks.push({ key: 'E', node: pantograph.nodeE, r: 18 });
+      }
       checks.push({ key: 'A', node: pantograph.nodeA, r: 15 });
 
       for (const ch of checks) {
@@ -126,7 +129,9 @@
                 ? 1 / pantograph.getMidRatio()
                 : ch.key === 'C' && pantograph.fourNode
                   ? 1 / pantograph.getMidRatio2()
-                  : 1 / pantograph.ratio;
+                  : ch.key === 'D' && pantograph.fiveNode
+                    ? 1 / pantograph.getMidRatio3()
+                    : 1 / pantograph.ratio;
 
           const kick = this.disruptStrength * activePower * recoilMult;
           const shiftAX = nx * kick * ratioScale;
@@ -139,6 +144,7 @@
           pantograph.tiltActive(ch.key, jitter, false);
 
           if (ch.key === 'A') pantograph.pulseA = 1;
+          else if (ch.key === 'E') pantograph.pulseE = 1;
           else if (ch.key === 'D') pantograph.pulseD = 1;
           else if (ch.key === 'C') pantograph.pulseC = 1;
           else pantograph.pulseB = 1;

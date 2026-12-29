@@ -389,6 +389,18 @@ button {
   box-shadow: 0 0 6px #ffbf59;
 }
 
+.node-btn.active.node-e {
+  border-color: #fff0a8;
+  color: #fff9db;
+  background: rgba(255, 224, 130, 0.22);
+  box-shadow: 0 0 14px rgba(255, 224, 130, 0.36);
+}
+
+.swatch-e {
+  background: #ffe680;
+  box-shadow: 0 0 7px #ffe680;
+}
+
 .stat-pill.timer-warn {
   border-color: rgba(255, 124, 143, 0.72);
   background: rgba(58, 16, 28, 0.85);

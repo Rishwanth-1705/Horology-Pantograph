@@ -65,13 +65,15 @@
       this.anchor = { x: cfg.anchor.x, y: cfg.anchor.y };
       this.worldW = cfg.worldW || 1280;
       this.worldH = cfg.worldH || 720;
-      this.fourNode = !!cfg.fourNode;
+      this.fiveNode = !!cfg.fiveNode;
+      this.fourNode = !!cfg.fourNode || this.fiveNode;
       this.multiNode = !!cfg.multiNode || this.fourNode;
       this.defaultRatio = cfg.ratio;
       this.ratio = cfg.ratio;
       this.targetRatio = cfg.ratio;
-      this.midRatioFrac = cfg.midRatioFrac !== undefined ? cfg.midRatioFrac : (this.fourNode ? 0.34 : 0.56);
-      this.midRatioFrac2 = cfg.midRatioFrac2 !== undefined ? cfg.midRatioFrac2 : 0.67;
+      this.midRatioFrac = cfg.midRatioFrac !== undefined ? cfg.midRatioFrac : (this.fiveNode ? 0.25 : this.fourNode ? 0.34 : 0.56);
+      this.midRatioFrac2 = cfg.midRatioFrac2 !== undefined ? cfg.midRatioFrac2 : (this.fiveNode ? 0.50 : 0.67);
+      this.midRatioFrac3 = cfg.midRatioFrac3 !== undefined ? cfg.midRatioFrac3 : 0.75;
       this.isInverted = cfg.ratio < 0;
 
       // Adjustable linkage scale bounds (keeps sign consistent with linkage topology)
@@ -100,24 +102,29 @@
       this.palletBLen = cfg.palletBLen || 120;
       this.palletCLen = cfg.palletCLen || 108;
       this.palletDLen = cfg.palletDLen || 114;
+      this.palletELen = cfg.palletELen || 118;
       this.palletRadius = cfg.palletRadius || 9;
       this.nodeCollisionRadiusA = cfg.nodeCollisionRadiusA || 18;
       this.nodeCollisionRadiusB = cfg.nodeCollisionRadiusB || 20;
       this.nodeCollisionRadiusC = cfg.nodeCollisionRadiusC || 20;
       this.nodeCollisionRadiusD = cfg.nodeCollisionRadiusD || 20;
+      this.nodeCollisionRadiusE = cfg.nodeCollisionRadiusE || 20;
 
       this.baseAngleA = cfg.angleA || 0;
       this.baseAngleB = cfg.angleB || 0;
       this.baseAngleC = cfg.angleC || 0;
       this.baseAngleD = cfg.angleD || 0;
+      this.baseAngleE = cfg.angleE || 0;
       this.angleA = this.baseAngleA;
       this.angleB = this.baseAngleB;
       this.angleC = this.baseAngleC;
       this.angleD = this.baseAngleD;
+      this.angleE = this.baseAngleE;
       this.targetAngleA = this.baseAngleA;
       this.targetAngleB = this.baseAngleB;
       this.targetAngleC = this.baseAngleC;
       this.targetAngleD = this.baseAngleD;
+      this.targetAngleE = this.baseAngleE;
       this.coupleAngle = cfg.coupleAngle !== undefined ? cfg.coupleAngle : false;
 
       this.defaultA = { x: cfg.initA.x, y: cfg.initA.y };
@@ -126,14 +133,17 @@
       this.nodeB = { x: 0, y: 0 };
       this.nodeC = { x: 0, y: 0 };
       this.nodeD = { x: 0, y: 0 };
+      this.nodeE = { x: 0, y: 0 };
       this.prevA = { x: cfg.initA.x, y: cfg.initA.y };
       this.prevB = { x: 0, y: 0 };
       this.prevC = { x: 0, y: 0 };
       this.prevD = { x: 0, y: 0 };
+      this.prevE = { x: 0, y: 0 };
       this.velA = { x: 0, y: 0 };
       this.velB = { x: 0, y: 0 };
       this.velC = { x: 0, y: 0 };
       this.velD = { x: 0, y: 0 };
+      this.velE = { x: 0, y: 0 };
 
       // Synchronized miniature-blueprint -> giant-wall trace history
       this.traceA = [];
@@ -146,6 +156,7 @@
       this.pulseB = 0;
       this.pulseC = 0;
       this.pulseD = 0;
+      this.pulseE = 0;
       this.ratioPulse = 0;
       this.limitFlash = 0;
       this.lastBump = null;
@@ -161,6 +172,8 @@
       this.prevC.y = this.nodeC.y;
       this.prevD.x = this.nodeD.x;
       this.prevD.y = this.nodeD.y;
+      this.prevE.x = this.nodeE.x;
+      this.prevE.y = this.nodeE.y;
     }
 
     getMidRatio(r) {
@@ -173,8 +186,13 @@
       return 1 + (rr - 1) * this.midRatioFrac2;
     }
 
+    getMidRatio3(r) {
+      const rr = r !== undefined ? r : this.ratio;
+      return 1 + (rr - 1) * this.midRatioFrac3;
+    }
+
     getOutputNode() {
-      return this.fourNode ? this.nodeD : this.multiNode ? this.nodeC : this.nodeB;
+      return this.fiveNode ? this.nodeE : this.fourNode ? this.nodeD : this.multiNode ? this.nodeC : this.nodeB;
     }
 
     _snapTargets() {
@@ -185,6 +203,7 @@
       this.targetAngleB = this.angleB;
       this.targetAngleC = this.angleC;
       this.targetAngleD = this.angleD;
+      this.targetAngleE = this.angleE;
     }
 
     reset() {
@@ -196,11 +215,13 @@
       this.angleB = this.baseAngleB;
       this.angleC = this.baseAngleC;
       this.angleD = this.baseAngleD;
+      this.angleE = this.baseAngleE;
       this.velA.x = this.velA.y = 0;
       this.velB.x = this.velB.y = 0;
       this.velC.x = this.velC.y = 0;
       this.velD.x = this.velD.y = 0;
-      this.pulseA = this.pulseB = this.pulseC = this.pulseD = this.ratioPulse = this.limitFlash = 0;
+      this.velE.x = this.velE.y = 0;
+      this.pulseA = this.pulseB = this.pulseC = this.pulseD = this.pulseE = this.ratioPulse = this.limitFlash = 0;
       this.lastBump = null;
       this.clearTrace();
       this.syncFromA();
@@ -213,6 +234,8 @@
       this.prevC.y = this.nodeC.y;
       this.prevD.x = this.nodeD.x;
       this.prevD.y = this.nodeD.y;
+      this.prevE.x = this.nodeE.x;
+      this.prevE.y = this.nodeE.y;
     }
 
     clearTrace() {
@@ -324,8 +347,15 @@
     }
 
     setNodeD(dx, dy) {
-      const ax = this.anchor.x + (dx - this.anchor.x) / this.ratio;
-      const ay = this.anchor.y + (dy - this.anchor.y) / this.ratio;
+      const rD = this.fiveNode ? this.getMidRatio3() : this.ratio;
+      const ax = this.anchor.x + (dx - this.anchor.x) / rD;
+      const ay = this.anchor.y + (dy - this.anchor.y) / rD;
+      this.setNodeA(ax, ay);
+    }
+
+    setNodeE(ex, ey) {
+      const ax = this.anchor.x + (ex - this.anchor.x) / this.ratio;
+      const ay = this.anchor.y + (ey - this.anchor.y) / this.ratio;
       this.setNodeA(ax, ay);
     }
 
@@ -354,13 +384,32 @@
     }
 
     setTargetD(dx, dy) {
-      const ax = this.anchor.x + (dx - this.anchor.x) / this.targetRatio;
-      const ay = this.anchor.y + (dy - this.anchor.y) / this.targetRatio;
+      const rD = this.fiveNode ? this.getMidRatio3(this.targetRatio) : this.targetRatio;
+      const ax = this.anchor.x + (dx - this.anchor.x) / rD;
+      const ay = this.anchor.y + (dy - this.anchor.y) / rD;
+      this.setTargetA(ax, ay);
+    }
+
+    setTargetE(ex, ey) {
+      const ax = this.anchor.x + (ex - this.anchor.x) / this.targetRatio;
+      const ay = this.anchor.y + (ey - this.anchor.y) / this.targetRatio;
       this.setTargetA(ax, ay);
     }
 
     syncFromA() {
-      if (this.fourNode) {
+      if (this.fiveNode) {
+        const rB = this.getMidRatio();
+        const rC = this.getMidRatio2();
+        const rD = this.getMidRatio3();
+        this.nodeB.x = this.anchor.x + (this.nodeA.x - this.anchor.x) * rB;
+        this.nodeB.y = this.anchor.y + (this.nodeA.y - this.anchor.y) * rB;
+        this.nodeC.x = this.anchor.x + (this.nodeA.x - this.anchor.x) * rC;
+        this.nodeC.y = this.anchor.y + (this.nodeA.y - this.anchor.y) * rC;
+        this.nodeD.x = this.anchor.x + (this.nodeA.x - this.anchor.x) * rD;
+        this.nodeD.y = this.anchor.y + (this.nodeA.y - this.anchor.y) * rD;
+        this.nodeE.x = this.anchor.x + (this.nodeA.x - this.anchor.x) * this.ratio;
+        this.nodeE.y = this.anchor.y + (this.nodeA.y - this.anchor.y) * this.ratio;
+      } else if (this.fourNode) {
         const rB = this.getMidRatio();
         const rC = this.getMidRatio2();
         this.nodeB.x = this.anchor.x + (this.nodeA.x - this.anchor.x) * rB;
@@ -369,6 +418,8 @@
         this.nodeC.y = this.anchor.y + (this.nodeA.y - this.anchor.y) * rC;
         this.nodeD.x = this.anchor.x + (this.nodeA.x - this.anchor.x) * this.ratio;
         this.nodeD.y = this.anchor.y + (this.nodeA.y - this.anchor.y) * this.ratio;
+        this.nodeE.x = this.nodeD.x;
+        this.nodeE.y = this.nodeD.y;
       } else if (this.multiNode) {
         const midR = this.getMidRatio();
         this.nodeB.x = this.anchor.x + (this.nodeA.x - this.anchor.x) * midR;
@@ -377,6 +428,8 @@
         this.nodeC.y = this.anchor.y + (this.nodeA.y - this.anchor.y) * this.ratio;
         this.nodeD.x = this.nodeC.x;
         this.nodeD.y = this.nodeC.y;
+        this.nodeE.x = this.nodeC.x;
+        this.nodeE.y = this.nodeC.y;
       } else {
         this.nodeB.x = this.anchor.x + (this.nodeA.x - this.anchor.x) * this.ratio;
         this.nodeB.y = this.anchor.y + (this.nodeA.y - this.anchor.y) * this.ratio;
@@ -384,6 +437,8 @@
         this.nodeC.y = this.nodeB.y;
         this.nodeD.x = this.nodeB.x;
         this.nodeD.y = this.nodeB.y;
+        this.nodeE.x = this.nodeB.x;
+        this.nodeE.y = this.nodeB.y;
       }
     }
 
@@ -396,6 +451,13 @@
           this.targetAngleB = clamp(this.targetAngleB + deltaRad * k, -maxTilt, maxTilt);
           if (this.multiNode) this.targetAngleC = clamp(this.targetAngleC + deltaRad * k * 0.85, -maxTilt, maxTilt);
           if (this.fourNode) this.targetAngleD = clamp(this.targetAngleD + deltaRad * k * 0.7, -maxTilt, maxTilt);
+          if (this.fiveNode) this.targetAngleE = clamp(this.targetAngleE + deltaRad * k * 0.55, -maxTilt, maxTilt);
+        }
+      } else if (which === 'E') {
+        this.targetAngleE = clamp(this.targetAngleE + deltaRad, -maxTilt, maxTilt);
+        if (this.fiveNode) {
+          this.targetAngleD = clamp(this.targetAngleD + deltaRad * 0.72, -maxTilt, maxTilt);
+          this.targetAngleC = clamp(this.targetAngleC + deltaRad * 0.52, -maxTilt, maxTilt);
         }
       } else if (which === 'D') {
         this.targetAngleD = clamp(this.targetAngleD + deltaRad, -maxTilt, maxTilt);
@@ -416,6 +478,7 @@
         this.angleB = this.targetAngleB;
         this.angleC = this.targetAngleC;
         this.angleD = this.targetAngleD;
+        this.angleE = this.targetAngleE;
       }
     }
 
@@ -434,6 +497,7 @@
       this.angleB += (this.targetAngleB - this.angleB) * angBlend;
       this.angleC += (this.targetAngleC - this.angleC) * angBlend;
       this.angleD += (this.targetAngleD - this.angleD) * angBlend;
+      this.angleE += (this.targetAngleE - this.angleE) * angBlend;
 
       const candX = this.nodeA.x + (this.targetA.x - this.nodeA.x) * posBlend;
       const candY = this.nodeA.y + (this.targetA.y - this.nodeA.y) * posBlend;
@@ -493,6 +557,8 @@
       const vyC = (this.nodeC.y - this.prevC.y) / safeDt;
       const vxD = (this.nodeD.x - this.prevD.x) / safeDt;
       const vyD = (this.nodeD.y - this.prevD.y) / safeDt;
+      const vxE = (this.nodeE.x - this.prevE.x) / safeDt;
+      const vyE = (this.nodeE.y - this.prevE.y) / safeDt;
 
       const maxV = 420;
       const cap = (vx, vy) => {
@@ -504,6 +570,7 @@
       const cB = cap(vxB, vyB);
       const cC = cap(vxC, vyC);
       const cD = cap(vxD, vyD);
+      const cE = cap(vxE, vyE);
       this.velA.x = this.velA.x * 0.45 + cA.x * 0.55;
       this.velA.y = this.velA.y * 0.45 + cA.y * 0.55;
       this.velB.x = this.velB.x * 0.45 + cB.x * 0.55;
@@ -512,6 +579,8 @@
       this.velC.y = this.velC.y * 0.45 + cC.y * 0.55;
       this.velD.x = this.velD.x * 0.45 + cD.x * 0.55;
       this.velD.y = this.velD.y * 0.45 + cD.y * 0.55;
+      this.velE.x = this.velE.x * 0.45 + cE.x * 0.55;
+      this.velE.y = this.velE.y * 0.45 + cE.y * 0.55;
 
       this.prevA.x = this.nodeA.x;
       this.prevA.y = this.nodeA.y;
@@ -521,11 +590,14 @@
       this.prevC.y = this.nodeC.y;
       this.prevD.x = this.nodeD.x;
       this.prevD.y = this.nodeD.y;
+      this.prevE.x = this.nodeE.x;
+      this.prevE.y = this.nodeE.y;
 
       this.pulseA = Math.max(0, this.pulseA - safeDt * 3.0);
       this.pulseB = Math.max(0, this.pulseB - safeDt * 3.0);
       this.pulseC = Math.max(0, this.pulseC - safeDt * 3.0);
       this.pulseD = Math.max(0, this.pulseD - safeDt * 3.0);
+      this.pulseE = Math.max(0, this.pulseE - safeDt * 3.0);
       this.ratioPulse = Math.max(0, this.ratioPulse - safeDt * 2.5);
 
       return bumpEvent;
@@ -584,15 +656,30 @@
           }
         }
         if (this.fourNode) {
+          const invD = 1 / (this.fiveNode ? this.getMidRatio3() : this.ratio);
           for (let i = 0; i < colliders.length; i++) {
             const wall = colliders[i];
             const hit = circleVsOBB(this.nodeD.x, this.nodeD.y, this.nodeCollisionRadiusD, wall);
+            if (hit) {
+              this.nodeA.x += hit.nx * hit.pen * invD;
+              this.nodeA.y += hit.ny * hit.pen * invD;
+              this.syncFromA();
+              if (!strongest || hit.pen > strongest.pen) {
+                strongest = { which: 'D', x: hit.hitX, y: hit.hitY, nx: hit.nx, ny: hit.ny, pen: hit.pen };
+              }
+            }
+          }
+        }
+        if (this.fiveNode) {
+          for (let i = 0; i < colliders.length; i++) {
+            const wall = colliders[i];
+            const hit = circleVsOBB(this.nodeE.x, this.nodeE.y, this.nodeCollisionRadiusE, wall);
             if (hit) {
               this.nodeA.x += hit.nx * hit.pen * invRatio;
               this.nodeA.y += hit.ny * hit.pen * invRatio;
               this.syncFromA();
               if (!strongest || hit.pen > strongest.pen) {
-                strongest = { which: 'D', x: hit.hitX, y: hit.hitY, nx: hit.nx, ny: hit.ny, pen: hit.pen };
+                strongest = { which: 'E', x: hit.hitX, y: hit.hitY, nx: hit.nx, ny: hit.ny, pen: hit.pen };
               }
             }
           }
@@ -620,7 +707,10 @@
         nodes.push({ key: 'C', node: this.nodeC, r: this.nodeCollisionRadiusC, scaleBack: 1 / (this.fourNode ? this.getMidRatio2() : this.ratio) });
       }
       if (this.fourNode) {
-        nodes.push({ key: 'D', node: this.nodeD, r: this.nodeCollisionRadiusD, scaleBack: invRatio });
+        nodes.push({ key: 'D', node: this.nodeD, r: this.nodeCollisionRadiusD, scaleBack: 1 / (this.fiveNode ? this.getMidRatio3() : this.ratio) });
+      }
+      if (this.fiveNode) {
+        nodes.push({ key: 'E', node: this.nodeE, r: this.nodeCollisionRadiusE, scaleBack: invRatio });
       }
 
       for (const n of nodes) {
@@ -681,9 +771,9 @@
     }
 
     getPalletSegment(which) {
-      const node = which === 'A' ? this.nodeA : which === 'D' ? this.nodeD : which === 'C' ? this.nodeC : this.nodeB;
-      const len = which === 'A' ? this.palletALen : which === 'D' ? this.palletDLen : which === 'C' ? this.palletCLen : this.palletBLen;
-      const ang = which === 'A' ? this.angleA : which === 'D' ? this.angleD : which === 'C' ? this.angleC : this.angleB;
+      const node = which === 'A' ? this.nodeA : which === 'E' ? this.nodeE : which === 'D' ? this.nodeD : which === 'C' ? this.nodeC : this.nodeB;
+      const len = which === 'A' ? this.palletALen : which === 'E' ? this.palletELen : which === 'D' ? this.palletDLen : which === 'C' ? this.palletCLen : this.palletBLen;
+      const ang = which === 'A' ? this.angleA : which === 'E' ? this.angleE : which === 'D' ? this.angleD : which === 'C' ? this.angleC : this.angleB;
       const half = len * 0.5;
       const dx = Math.cos(ang) * half;
       const dy = Math.sin(ang) * half;
@@ -697,7 +787,7 @@
         angle: ang,
         len,
         r: this.palletRadius,
-        vel: which === 'A' ? this.velA : which === 'D' ? this.velD : which === 'C' ? this.velC : this.velB,
+        vel: which === 'A' ? this.velA : which === 'E' ? this.velE : which === 'D' ? this.velD : which === 'C' ? this.velC : this.velB,
       };
     }
 
@@ -794,9 +884,30 @@
           );
           pivots.push({ pt: Dm2, kind: 'collar' }, { pt: Em2, kind: 'collar' });
         }
+        // Fifth-node grand cascading stage (Node D third relay -> Golden Output E!)
+        if (this.fiveNode) {
+          const sMid3 = this.getMidRatio3() / this.ratio;
+          const Dm3 = {
+            x: O.x + sMid3 * (C_elbow.x - O.x),
+            y: O.y + sMid3 * (C_elbow.y - O.y),
+          };
+          const Em3 = {
+            x: C_elbow.x + sMid3 * (out.x - C_elbow.x),
+            y: C_elbow.y + sMid3 * (out.y - C_elbow.y),
+          };
+          bars.push(
+            { p1: Dm3, p2: this.nodeD, width: 9, role: 'relay3', hasRuler: false },
+            { p1: this.nodeD, p2: Em3, width: 9, role: 'relay3', hasRuler: false }
+          );
+          collars.push(
+            { pt: Dm3, barStart: O, barEnd: C_elbow, label: '' },
+            { pt: Em3, barStart: C_elbow, barEnd: out, label: '' }
+          );
+          pivots.push({ pt: Dm3, kind: 'collar' }, { pt: Em3, kind: 'collar' });
+        }
 
         return {
-          mode: this.fourNode ? 'four' : this.multiNode ? 'multi' : 'parallel',
+          mode: this.fiveNode ? 'five' : this.fourNode ? 'four' : this.multiNode ? 'multi' : 'parallel',
           ratio: this.ratio,
           pivotDeg,
           elbowDeg,
@@ -857,6 +968,9 @@
       if (this.fourNode) {
         candidates.push({ k: 'D', d: Math.hypot(x - this.nodeD.x, y - this.nodeD.y) });
       }
+      if (this.fiveNode) {
+        candidates.push({ k: 'E', d: Math.hypot(x - this.nodeE.x, y - this.nodeE.y) });
+      }
       candidates.sort((a, b) => a.d - b.d);
       if (candidates[0].d <= radius) return candidates[0].k;
 
@@ -864,6 +978,7 @@
       if (this._distToSegment(x, y, this.getPalletSegment('B')) <= 22) return 'B';
       if (this.multiNode && this._distToSegment(x, y, this.getPalletSegment('C')) <= 22) return 'C';
       if (this.fourNode && this._distToSegment(x, y, this.getPalletSegment('D')) <= 22) return 'D';
+      if (this.fiveNode && this._distToSegment(x, y, this.getPalletSegment('E')) <= 22) return 'E';
       return null;
     }
 
@@ -882,10 +997,12 @@
         anchor: this.anchor,
         worldW: this.worldW,
         worldH: this.worldH,
+        fiveNode: this.fiveNode,
         fourNode: this.fourNode,
         multiNode: this.multiNode,
         midRatioFrac: this.midRatioFrac,
         midRatioFrac2: this.midRatioFrac2,
+        midRatioFrac3: this.midRatioFrac3,
         ratio: this.ratio,
         minRatioMag: this.minRatioMag,
         maxRatioMag: this.maxRatioMag,

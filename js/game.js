@@ -21,7 +21,7 @@
         hasInteracted: false,
         feedbackState: 'idle',
         completionAnim: 0, // 0..1 celebratory animation progress before victory screen opens
-        submergedNodes: { A: false, B: false, C: false, D: false },
+        submergedNodes: { A: false, B: false, C: false, D: false, E: false },
         time: 0,
         shake: 0,
         trail: [],
@@ -85,8 +85,10 @@
       this.elNodeB = document.getElementById('btnNodeB');
       this.elNodeC = document.getElementById('btnNodeC');
       this.elNodeD = document.getElementById('btnNodeD');
+      this.elNodeE = document.getElementById('btnNodeE');
       this.elLabelNodeB = document.getElementById('labelNodeB');
       this.elLabelNodeC = document.getElementById('labelNodeC');
+      this.elLabelNodeD = document.getElementById('labelNodeD');
       this.elAction = document.getElementById('btnAction');
       this.elActionLabel = document.getElementById('btnActionLabel');
       this.elGuide = document.getElementById('btnGuide');
@@ -135,7 +137,7 @@
 
       let worldW = lvl.worldSize ? lvl.worldSize.w : 1280;
       let worldH = lvl.worldSize ? lvl.worldSize.h : 720;
-      this.renderer.setWorldSize(worldW, worldH);
+      this.renderer.setWorldSize(worldW, worldH, !!lvl.goldenTheme);
 
       let pantograph;
       if (keepPantograph && !changingLevel && this.state) {
@@ -225,7 +227,7 @@
       this._lastClockWarnSec = null;
       this.ui.slipBanner = null;
       this.ui.feedbackState = 'idle';
-      this.ui.submergedNodes = { A: false, B: false, C: false, D: false };
+      this.ui.submergedNodes = { A: false, B: false, C: false, D: false, E: false };
       this.ui.completionAnim = 0;
       this.pendingWin = null;
       this.ui.trail = [];
@@ -360,7 +362,7 @@
         this.elScaleVal.textContent = `${Math.abs(p.targetRatio).toFixed(2)}×`;
       }
 
-      const ang = this.ui.activeNode === 'A' ? p.targetAngleA : this.ui.activeNode === 'C' ? p.targetAngleC : p.targetAngleB;
+      const ang = this.ui.activeNode === 'A' ? p.targetAngleA : this.ui.activeNode === 'E' ? p.targetAngleE : this.ui.activeNode === 'D' ? p.targetAngleD : this.ui.activeNode === 'C' ? p.targetAngleC : p.targetAngleB;
       this.elTilt.textContent = `${Math.round((ang * 180) / Math.PI)}°`;
 
       const sub = this.ui.submergedNodes || {};
@@ -382,6 +384,15 @@
         this.elNodeD.classList.toggle('active', this.ui.activeNode === 'D');
         this.elNodeD.classList.toggle('submerged-lock', !!sub.D);
         this.elNodeD.disabled = !!sub.D;
+      }
+      if (this.elLabelNodeD) {
+        this.elLabelNodeD.textContent = p.fiveNode ? 'D · RELAY 3' : 'D · OUTPUT';
+      }
+      if (this.elNodeE) {
+        this.elNodeE.classList.toggle('hidden', !p.fiveNode);
+        this.elNodeE.classList.toggle('active', this.ui.activeNode === 'E');
+        this.elNodeE.classList.toggle('submerged-lock', !!sub.E);
+        this.elNodeE.disabled = !!sub.E;
       }
       if (this.elTimerPill) {
         const hasLimit = this.state.timeRemaining !== null;
@@ -436,6 +447,7 @@
       this.elNodeB.addEventListener('click', () => this.setActiveNode('B'));
       if (this.elNodeC) this.elNodeC.addEventListener('click', () => this.setActiveNode('C'));
       if (this.elNodeD) this.elNodeD.addEventListener('click', () => this.setActiveNode('D'));
+      if (this.elNodeE) this.elNodeE.addEventListener('click', () => this.setActiveNode('E'));
       document.getElementById('btnTiltCCW').addEventListener('click', () => this.tiltActive(-0.08));
       document.getElementById('btnTiltCW').addEventListener('click', () => this.tiltActive(0.08));
       document.getElementById('btnScaleDown').addEventListener('click', () => this.adjustScale(-0.08));
@@ -498,6 +510,8 @@
         if (this.ui.draggingNode) {
           if (this.ui.draggingNode === 'A') {
             this.state.pantograph.setTargetA(pt.x, pt.y);
+          } else if (this.ui.draggingNode === 'E') {
+            this.state.pantograph.setTargetE(pt.x, pt.y);
           } else if (this.ui.draggingNode === 'D') {
             this.state.pantograph.setTargetD(pt.x, pt.y);
           } else if (this.ui.draggingNode === 'C') {
@@ -550,11 +564,13 @@
         if (k === ' ' || k === 'enter') {
           this.launchOrPulse();
         } else if (k === 'tab') {
-          const order = this.state.pantograph.fourNode
-            ? ['A', 'B', 'C', 'D']
-            : this.state.pantograph.multiNode
-              ? ['A', 'B', 'C']
-              : ['A', 'B'];
+          const order = this.state.pantograph.fiveNode
+            ? ['A', 'B', 'C', 'D', 'E']
+            : this.state.pantograph.fourNode
+              ? ['A', 'B', 'C', 'D']
+              : this.state.pantograph.multiNode
+                ? ['A', 'B', 'C']
+                : ['A', 'B'];
           const startIdx = order.indexOf(this.ui.activeNode);
           for (let step = 1; step <= order.length; step++) {
             const cand = order[(startIdx + step) % order.length];
@@ -606,9 +622,14 @@
         const p = this.state.pantograph;
         if (this.ui.activeNode === 'A') {
           p.setTargetA(p.targetA.x + mx, p.targetA.y + my);
+        } else if (this.ui.activeNode === 'E') {
+          const teX = p.anchor.x + (p.targetA.x - p.anchor.x) * p.targetRatio;
+          const teY = p.anchor.y + (p.targetA.y - p.anchor.y) * p.targetRatio;
+          p.setTargetE(teX + mx, teY + my);
         } else if (this.ui.activeNode === 'D') {
-          const tdX = p.anchor.x + (p.targetA.x - p.anchor.x) * p.targetRatio;
-          const tdY = p.anchor.y + (p.targetA.y - p.anchor.y) * p.targetRatio;
+          const rD = p.fiveNode ? p.getMidRatio3(p.targetRatio) : p.targetRatio;
+          const tdX = p.anchor.x + (p.targetA.x - p.anchor.x) * rD;
+          const tdY = p.anchor.y + (p.targetA.y - p.anchor.y) * rD;
           p.setTargetD(tdX + mx, tdY + my);
         } else if (this.ui.activeNode === 'C') {
           const rC = p.fourNode ? p.getMidRatio2(p.targetRatio) : p.targetRatio;
@@ -899,12 +920,13 @@
         B: p.nodeB.y > w.currentY + 4,
         C: p.multiNode && p.nodeC.y > w.currentY + 4,
         D: p.fourNode && p.nodeD.y > w.currentY + 4,
+        E: p.fiveNode && p.nodeE.y > w.currentY + 4,
       };
       let subChanged = false;
-      for (const k of ['B', 'C', 'D']) {
+      for (const k of ['B', 'C', 'D', 'E']) {
         if (nowSub[k] !== prevSub[k]) {
           subChanged = true;
-          const node = k === 'B' ? p.nodeB : k === 'D' ? p.nodeD : p.nodeC;
+          const node = k === 'B' ? p.nodeB : k === 'E' ? p.nodeE : k === 'D' ? p.nodeD : p.nodeC;
           this._spawnSparks(node.x, w.currentY, nowSub[k] ? '#7be8ff' : '#ffe59c', 12, 110);
           if (nowSub[k] && this.ui.draggingNode === k) {
             this.ui.draggingNode = null;
