@@ -21,7 +21,7 @@
         hasInteracted: false,
         feedbackState: 'idle',
         completionAnim: 0, // 0..1 celebratory animation progress before victory screen opens
-        submergedNodes: { A: false, B: false, C: false },
+        submergedNodes: { A: false, B: false, C: false, D: false },
         time: 0,
         shake: 0,
         trail: [],
@@ -65,6 +65,8 @@
       this.elCaliber = document.getElementById('levelCaliber');
       this.elObjective = document.getElementById('objectiveText');
       this.elLevelStrip = document.getElementById('levelStrip');
+      this.elTimerPill = document.getElementById('timerPill');
+      this.elTimerVal = document.getElementById('hudTimer');
       this.elWaterPill = document.getElementById('waterPill');
       this.elWaterBarFill = document.getElementById('waterBarFill');
       this.elWaterPct = document.getElementById('hudWaterPct');
@@ -82,7 +84,9 @@
       this.elNodeA = document.getElementById('btnNodeA');
       this.elNodeB = document.getElementById('btnNodeB');
       this.elNodeC = document.getElementById('btnNodeC');
+      this.elNodeD = document.getElementById('btnNodeD');
       this.elLabelNodeB = document.getElementById('labelNodeB');
+      this.elLabelNodeC = document.getElementById('labelNodeC');
       this.elAction = document.getElementById('btnAction');
       this.elActionLabel = document.getElementById('btnActionLabel');
       this.elGuide = document.getElementById('btnGuide');
@@ -210,13 +214,15 @@
         goal: { ...lvl.goal },
         pantograph,
         tracer,
+        timeRemaining: lvl.timeLimit || null,
+        timedOut: false,
         simClock: 0,
         flightTime: 0,
       };
 
       this.levelStartTime = this.ui.time;
       this.ui.feedbackState = 'idle';
-      this.ui.submergedNodes = { A: false, B: false, C: false };
+      this.ui.submergedNodes = { A: false, B: false, C: false, D: false };
       this.ui.completionAnim = 0;
       this.pendingWin = null;
       this.ui.trail = [];
@@ -253,7 +259,7 @@
     launchOrPulse() {
       this.audio.unlock();
       if (this.ui.winShown) {
-        if (this.state.water && this.state.water.flooded) {
+        if ((this.state.water && this.state.water.flooded) || this.state.timedOut) {
           this.loadLevel(this.levelIndex, false);
         } else {
           this.nextLevel();
@@ -360,6 +366,24 @@
         this.elNodeC.classList.toggle('submerged-lock', !!sub.C);
         this.elNodeC.disabled = !!sub.C;
       }
+      if (this.elLabelNodeC) {
+        this.elLabelNodeC.textContent = p.fourNode ? 'C · RELAY 2' : 'C · OUTPUT';
+      }
+      if (this.elNodeD) {
+        this.elNodeD.classList.toggle('hidden', !p.fourNode);
+        this.elNodeD.classList.toggle('active', this.ui.activeNode === 'D');
+        this.elNodeD.classList.toggle('submerged-lock', !!sub.D);
+        this.elNodeD.disabled = !!sub.D;
+      }
+      if (this.elTimerPill) {
+        const hasLimit = this.state.timeRemaining !== null;
+        this.elTimerPill.classList.toggle('hidden', !hasLimit);
+        if (hasLimit) {
+          const secs = Math.max(0, Math.ceil(this.state.timeRemaining));
+          this.elTimerVal.textContent = `${secs}s`;
+          this.elTimerPill.classList.toggle('timer-warn', secs <= 15);
+        }
+      }
       if (this.elLabelNodeB) {
         this.elLabelNodeB.textContent = p.multiNode ? 'B · RELAY' : 'B · EXIT';
       }
@@ -403,6 +427,7 @@
       this.elNodeA.addEventListener('click', () => this.setActiveNode('A'));
       this.elNodeB.addEventListener('click', () => this.setActiveNode('B'));
       if (this.elNodeC) this.elNodeC.addEventListener('click', () => this.setActiveNode('C'));
+      if (this.elNodeD) this.elNodeD.addEventListener('click', () => this.setActiveNode('D'));
       document.getElementById('btnTiltCCW').addEventListener('click', () => this.tiltActive(-0.08));
       document.getElementById('btnTiltCW').addEventListener('click', () => this.tiltActive(0.08));
       document.getElementById('btnScaleDown').addEventListener('click', () => this.adjustScale(-0.08));
@@ -461,6 +486,8 @@
         if (this.ui.draggingNode) {
           if (this.ui.draggingNode === 'A') {
             this.state.pantograph.setTargetA(pt.x, pt.y);
+          } else if (this.ui.draggingNode === 'D') {
+            this.state.pantograph.setTargetD(pt.x, pt.y);
           } else if (this.ui.draggingNode === 'C') {
             this.state.pantograph.setTargetC(pt.x, pt.y);
           } else {
@@ -511,7 +538,11 @@
         if (k === ' ' || k === 'enter') {
           this.launchOrPulse();
         } else if (k === 'tab') {
-          const order = this.state.pantograph.multiNode ? ['A', 'B', 'C'] : ['A', 'B'];
+          const order = this.state.pantograph.fourNode
+            ? ['A', 'B', 'C', 'D']
+            : this.state.pantograph.multiNode
+              ? ['A', 'B', 'C']
+              : ['A', 'B'];
           const startIdx = order.indexOf(this.ui.activeNode);
           for (let step = 1; step <= order.length; step++) {
             const cand = order[(startIdx + step) % order.length];
@@ -563,9 +594,14 @@
         const p = this.state.pantograph;
         if (this.ui.activeNode === 'A') {
           p.setTargetA(p.targetA.x + mx, p.targetA.y + my);
+        } else if (this.ui.activeNode === 'D') {
+          const tdX = p.anchor.x + (p.targetA.x - p.anchor.x) * p.targetRatio;
+          const tdY = p.anchor.y + (p.targetA.y - p.anchor.y) * p.targetRatio;
+          p.setTargetD(tdX + mx, tdY + my);
         } else if (this.ui.activeNode === 'C') {
-          const tcX = p.anchor.x + (p.targetA.x - p.anchor.x) * p.targetRatio;
-          const tcY = p.anchor.y + (p.targetA.y - p.anchor.y) * p.targetRatio;
+          const rC = p.fourNode ? p.getMidRatio2(p.targetRatio) : p.targetRatio;
+          const tcX = p.anchor.x + (p.targetA.x - p.anchor.x) * rC;
+          const tcY = p.anchor.y + (p.targetA.y - p.anchor.y) * rC;
           p.setTargetC(tcX + mx, tcY + my);
         } else {
           const midR = p.multiNode ? p.getMidRatio(p.targetRatio) : p.targetRatio;
@@ -842,12 +878,13 @@
         A: false,
         B: p.nodeB.y > w.currentY + 4,
         C: p.multiNode && p.nodeC.y > w.currentY + 4,
+        D: p.fourNode && p.nodeD.y > w.currentY + 4,
       };
       let subChanged = false;
-      for (const k of ['B', 'C']) {
+      for (const k of ['B', 'C', 'D']) {
         if (nowSub[k] !== prevSub[k]) {
           subChanged = true;
-          const node = k === 'B' ? p.nodeB : p.nodeC;
+          const node = k === 'B' ? p.nodeB : k === 'D' ? p.nodeD : p.nodeC;
           this._spawnSparks(node.x, w.currentY, nowSub[k] ? '#7be8ff' : '#ffe59c', 12, 110);
           if (nowSub[k] && this.ui.draggingNode === k) {
             this.ui.draggingNode = null;
@@ -1010,7 +1047,29 @@
         if (this.ui.slipBanner.life <= 0) this.ui.slipBanner = null;
       }
 
-      // Advance rising water & check lower control lever submersion every 10s
+      // Advance strict clock time limit (Level 4!)
+      if (this.state.timeRemaining !== null && !this.ui.winShown && !this.pendingWin && !this.state.timedOut) {
+        this.state.timeRemaining = Math.max(0, this.state.timeRemaining - dt);
+        const secs = Math.ceil(this.state.timeRemaining);
+        if (this.elTimerVal) this.elTimerVal.textContent = `${secs}s`;
+        if (this.elTimerPill) this.elTimerPill.classList.toggle('timer-warn', secs <= 15);
+        if (this.state.timeRemaining <= 0) {
+          this.state.timedOut = true;
+          this.ui.winShown = true;
+          this.elWinCaliber.textContent = `CALIBER ${this.state.level.roman}`;
+          this.elWinTitle.textContent = 'TIME EXPIRED';
+          this.elWinStars.innerHTML = '<span>&#9733;</span><span>&#9733;</span><span>&#9733;</span>';
+          if (this.elWinGrade) this.elWinGrade.textContent = '—';
+          if (this.elWinScore) this.elWinScore.textContent = '0 PTS';
+          if (this.elWinTrace) this.elWinTrace.textContent = `${Math.round((this.state.tracer?.coverage || 0) * 100)}%`;
+          this.elWinPins.textContent = `${this.state.tracer?.accuracy || 0}%`;
+          this.elWinTime.textContent = `${this.state.level.timeLimit}s`;
+          this.elNextLabel.textContent = 'RETRY CALIBER';
+          this.elWinOverlay.classList.remove('hidden');
+        }
+      }
+
+      // Advance rising water & check lower control lever submersion
       this._updateWaterAndLevers(dt);
 
       // Advance celebratory completion animation before smoothly revealing Victory Screen

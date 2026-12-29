@@ -380,6 +380,12 @@
           state.pantograph.pulseC = 1;
         }
       }
+      if (state.pantograph.fourNode) {
+        const segD = state.pantograph.getPalletSegment('D');
+        if (collideCircleCapsule(ball, segD, 0.84, events, 'D')) {
+          state.pantograph.pulseD = 1;
+        }
+      }
 
       // Interactive gears
       for (let i = 0; i < state.gears.length; i++) {

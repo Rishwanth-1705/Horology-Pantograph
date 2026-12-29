@@ -200,6 +200,11 @@
       // 1. Static cached pocket-watch backdrop
       if (this.bgCanvas) ctx.drawImage(this.bgCanvas, 0, 0);
 
+      // 1b. Monumental swinging cathedral pendulum silhouette on clock-tower levels
+      if (state.level.clockTower) {
+        this._drawPendulumBackdrop(ctx, this.worldW, this.worldH, ui.time);
+      }
+
       // 2. Decorative drifting parallax gears
       for (const dg of state.decorGears) {
         this._drawGear(ctx, dg.x, dg.y, dg.r, dg.teeth, dg.angle, dg.color, 6, dg.alpha, false);
@@ -2065,7 +2070,10 @@
       this._drawPalletNode(ctx, p.getPalletSegment('A'), 'A', ui.activeNode === 'A', ui.hoverNode === 'A', p.pulseA, ui.time, fb, false, !!sub.A);
       this._drawPalletNode(ctx, p.getPalletSegment('B'), 'B', ui.activeNode === 'B', ui.hoverNode === 'B', p.pulseB, ui.time, p.multiNode ? 'idle' : fb, p.multiNode, !!sub.B);
       if (p.multiNode) {
-        this._drawPalletNode(ctx, p.getPalletSegment('C'), 'C', ui.activeNode === 'C', ui.hoverNode === 'C', p.pulseC, ui.time, fb, false, !!sub.C);
+        this._drawPalletNode(ctx, p.getPalletSegment('C'), 'C', ui.activeNode === 'C', ui.hoverNode === 'C', p.pulseC, ui.time, p.fourNode ? 'idle' : fb, p.fourNode, !!sub.C);
+      }
+      if (p.fourNode) {
+        this._drawPalletNode(ctx, p.getPalletSegment('D'), 'D', ui.activeNode === 'D', ui.hoverNode === 'D', p.pulseD, ui.time, fb, false, !!sub.D);
       }
     }
 
@@ -2240,6 +2248,10 @@
         grad.addColorStop(0, '#c8b8f5');
         grad.addColorStop(0.5, '#6e5ca8');
         grad.addColorStop(1, '#312654');
+      } else if (role === 'relay2') {
+        grad.addColorStop(0, '#f4bc9e');
+        grad.addColorStop(0.5, '#a86545');
+        grad.addColorStop(1, '#4f2a19');
       } else {
         grad.addColorStop(0, '#b3cee5');
         grad.addColorStop(0.5, '#5b7c98');
@@ -2277,18 +2289,72 @@
       ctx.restore();
     }
 
+    /* Giant swinging cathedral clock pendulum silhouette drifting behind the gears */
+    _drawPendulumBackdrop(ctx, W, H, time) {
+      const px = W * 0.5;
+      const py = 40;
+      const rodLen = H * 0.78;
+      const swing = Math.sin(time * 1.15) * 0.24;
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(swing);
+      ctx.globalAlpha = 0.22;
+
+      ctx.fillStyle = '#c89b4e';
+      ctx.fillRect(-7, 0, 14, rodLen);
+
+      const bg = ctx.createRadialGradient(-22, rodLen - 22, 8, 0, rodLen, 86);
+      bg.addColorStop(0, '#ffecba');
+      bg.addColorStop(0.55, '#bd8c3b');
+      bg.addColorStop(1, '#4c3210');
+      ctx.beginPath();
+      ctx.arc(0, rodLen, 84, 0, Math.PI * 2);
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.strokeStyle = '#ffe59c';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, rodLen, 54, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 240, 200, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
     _drawPalletNode(ctx, seg, which, isActive, isHover, pulse, time, feedbackState = 'idle', isRelay = false, isSubmerged = false) {
       const isA = which === 'A';
       const isC = which === 'C';
+      const isD = which === 'D';
+      const isOut = isD || (isC && !isRelay) || (!isA && !isRelay && !isC && !isD);
       const fbAccent =
         feedbackState === 'perfect' ? '#5cf2b8' : feedbackState === 'off' ? '#ff7c8f' : null;
-      const baseAccent = isSubmerged ? '#5fa7c9' : isA ? '#74d4f7' : isRelay ? '#bfa8ff' : '#f3d796';
-      const baseRgb = isSubmerged ? '95, 167, 201' : isA ? '116, 212, 247' : isRelay ? '191, 168, 255' : '243, 215, 150';
-      const accent = !isSubmerged && fbAccent && (isActive || isC || (!isA && !isRelay)) ? fbAccent : baseAccent;
+      const baseAccent = isSubmerged
+        ? '#5fa7c9'
+        : isA
+          ? '#74d4f7'
+          : isRelay && isC
+            ? '#f2a882'
+            : isRelay
+              ? '#bfa8ff'
+              : '#f3d796';
+      const baseRgb = isSubmerged
+        ? '95, 167, 201'
+        : isA
+          ? '116, 212, 247'
+          : isRelay && isC
+            ? '242, 168, 130'
+            : isRelay
+              ? '191, 168, 255'
+              : '243, 215, 150';
+      const accent = !isSubmerged && fbAccent && (isActive || isOut) ? fbAccent : baseAccent;
       const accentRgb =
-        !isSubmerged && feedbackState === 'perfect' && (isC || (!isA && !isRelay))
+        !isSubmerged && feedbackState === 'perfect' && isOut
           ? '92, 242, 184'
-          : !isSubmerged && feedbackState === 'off' && (isC || (!isA && !isRelay))
+          : !isSubmerged && feedbackState === 'off' && isOut
             ? '255, 124, 143'
             : baseRgb;
 

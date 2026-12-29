@@ -29,7 +29,11 @@
       <nav class="level-strip" aria-label="Level selector" id="levelStrip"></nav>
 
       <div class="hud-telemetry">
-        <div class="stat-pill water-meter-pill hidden" id="waterPill" title="Chamber water level & seconds until next 10s surge">
+        <div class="stat-pill hidden" id="timerPill" title="Level time limit remaining">
+          <span class="stat-label">CLOCK</span>
+          <span class="stat-value" id="hudTimer">95s</span>
+        </div>
+        <div class="stat-pill water-meter-pill hidden" id="waterPill" title="Chamber water level & seconds until next surge">
           <span class="stat-label">WATER</span>
           <span class="water-mini-bar" aria-hidden="true"><span class="water-mini-fill" id="waterBarFill"></span></span>
           <span class="stat-value" id="hudWaterPct">0%</span>
@@ -79,9 +83,13 @@
           <span class="node-swatch swatch-b"></span>
           <span id="labelNodeB">B &middot; EXIT</span>
         </button>
-        <button class="node-btn node-c hidden" id="btnNodeC" type="button" title="Focus Node C · Grand Output Stylus (Tab)">
+        <button class="node-btn node-c hidden" id="btnNodeC" type="button" title="Focus Node C · Output / Relay 2 (Tab)">
           <span class="node-swatch swatch-c"></span>
-          <span>C &middot; OUTPUT</span>
+          <span id="labelNodeC">C &middot; OUTPUT</span>
+        </button>
+        <button class="node-btn node-d hidden" id="btnNodeD" type="button" title="Focus Node D · Grand Output Stylus (Tab)">
+          <span class="node-swatch swatch-d"></span>
+          <span>D &middot; OUTPUT</span>
         </button>
         <div class="tilt-control" title="Pallet Angle (Q / E or Mouse Wheel)">
           <span class="stat-label">TILT</span>

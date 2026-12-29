@@ -105,7 +105,9 @@
       if (pantograph.multiNode) {
         checks.push({ key: 'C', node: pantograph.nodeC, r: 18 });
       }
-      // Check Control Node A last so output disruptions feel primary & unmistakable
+      if (pantograph.fourNode) {
+        checks.push({ key: 'D', node: pantograph.nodeD, r: 18 });
+      }
       checks.push({ key: 'A', node: pantograph.nodeA, r: 15 });
 
       for (const ch of checks) {
@@ -117,27 +119,27 @@
           const nx = dist > 0.001 ? dx / dist : 0;
           const ny = dist > 0.001 ? dy / dist : -1;
 
-          // Pushback scaled back through the linkage ratio to Node A for authentic linked feel
           const ratioScale =
             ch.key === 'A'
               ? 1
               : ch.key === 'B' && pantograph.multiNode
                 ? 1 / pantograph.getMidRatio()
-                : 1 / pantograph.ratio;
+                : ch.key === 'C' && pantograph.fourNode
+                  ? 1 / pantograph.getMidRatio2()
+                  : 1 / pantograph.ratio;
 
           const kick = this.disruptStrength * activePower;
           const shiftAX = nx * kick * ratioScale;
           const shiftAY = ny * kick * ratioScale;
 
-          // Apply smooth disrupted impulse to BOTH current target & actual pose
           pantograph.setTargetA(pantograph.targetA.x + shiftAX, pantograph.targetA.y + shiftAY);
           pantograph.setNodeA(pantograph.nodeA.x + shiftAX * 0.55, pantograph.nodeA.y + shiftAY * 0.55);
 
-          // Tiny pallet angle rattle for tactile spring-slip feedback
           const jitter = (Math.random() < 0.5 ? -1 : 1) * 0.11 * activePower;
           pantograph.tiltActive(ch.key, jitter, false);
 
           if (ch.key === 'A') pantograph.pulseA = 1;
+          else if (ch.key === 'D') pantograph.pulseD = 1;
           else if (ch.key === 'C') pantograph.pulseC = 1;
           else pantograph.pulseB = 1;
 

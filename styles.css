@@ -377,6 +377,27 @@ button {
   box-shadow: 0 0 6px #ffd773;
 }
 
+.node-btn.active.node-d {
+  border-color: #ffe291;
+  color: #fff6d6;
+  background: rgba(243, 215, 150, 0.16);
+  box-shadow: 0 0 12px rgba(243, 215, 150, 0.28);
+}
+
+.swatch-d {
+  background: #ffbf59;
+  box-shadow: 0 0 6px #ffbf59;
+}
+
+.stat-pill.timer-warn {
+  border-color: rgba(255, 124, 143, 0.72);
+  background: rgba(58, 16, 28, 0.85);
+}
+
+.stat-pill.timer-warn .stat-value {
+  color: #ff9eb0;
+}
+
 .node-swatch {
   width: 8px;
   height: 8px;
