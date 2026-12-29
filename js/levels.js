@@ -657,8 +657,9 @@
         {
           name: 'KEYHOLE ARCH',
           closed: true,
-          tolerance: 20,
+          tolerance: 19,
           winCoverage: 0.94,
+          minAccuracy: 80,
           miniVerts: [
             { x: 308, y: 236 },
             { x: 356, y: 262 },
@@ -670,8 +671,9 @@
         {
           name: 'BALANCE CRESCENT',
           closed: false,
-          tolerance: 19,
+          tolerance: 18,
           winCoverage: 0.94,
+          minAccuracy: 80,
           miniVerts: [
             { x: 444, y: 244 },
             { x: 492, y: 236 },
@@ -683,8 +685,9 @@
         {
           name: 'MALTESE CROSS',
           closed: true,
-          tolerance: 18,
+          tolerance: 17,
           winCoverage: 0.95,
+          minAccuracy: 82,
           miniVerts: [
             { x: 308, y: 392 },
             { x: 326, y: 416 },
@@ -699,8 +702,9 @@
         {
           name: 'GOLDEN TOURBILLON',
           closed: true,
-          tolerance: 17,
+          tolerance: 16,
           winCoverage: 0.95,
+          minAccuracy: 84,
           miniVerts: [
             { x: 494, y: 388 },
             { x: 514, y: 412 },
@@ -716,10 +720,11 @@
         },
       ],
       safeZones: [
-        { x: 308, y: 274, r: 48, label: 'SAFE I' },
-        { x: 492, y: 274, r: 48, label: 'SAFE II' },
-        { x: 308, y: 432, r: 48, label: 'SAFE III' },
-        { x: 494, y: 432, r: 48, label: 'SAFE IV' },
+        // Disappearing rhythmic Safe Zones (phase in & out every ~9s!)
+        { x: 308, y: 274, r: 48, label: 'SAFE I', cycleDuration: 9.0, activeDuration: 5.4, phaseOffset: 0.0 },
+        { x: 492, y: 274, r: 48, label: 'SAFE II', cycleDuration: 9.0, activeDuration: 5.2, phaseOffset: 2.3 },
+        { x: 308, y: 432, r: 48, label: 'SAFE III', cycleDuration: 8.8, activeDuration: 5.0, phaseOffset: 4.5 },
+        { x: 494, y: 432, r: 48, label: 'SAFE IV', cycleDuration: 8.6, activeDuration: 4.8, phaseOffset: 6.4 },
       ],
       pantograph: {
         anchor: { x: 195, y: 185 },
@@ -759,10 +764,10 @@
       water: {
         enabled: true,
         startY: 966,
-        surgeInterval: 6.5, // Fastest rising flood surge in the finale!
-        surgeStep: 112,
-        creepRate: 3.8,
-        drainAmount: 104,
+        surgeInterval: 5.8, // Rapidly rising final-caliber flood surge!
+        surgeStep: 118,
+        creepRate: 4.1,
+        drainAmount: 108,
         criticalY: 205,
       },
       levers: [
@@ -802,8 +807,12 @@
       blueprints: [
         { x: 1600, y: 865, w: 235, h: 102, rot: -0.02, title: 'FIG. V — GOLDEN 5-NODE', sub: '6.5s SURGE · 4 COILS · 4 STAGES' },
       ],
-      detents: [],
-      gates: [],
+      detents: [
+        { id: 'D5', x: 1185, y: 420, r: 24, acceptsPallet: true, triggered: false, gateIds: ['G5'], label: 'DETENT V' },
+      ],
+      gates: [
+        { id: 'G5', closedX: 1320, closedY: 475, w: 36, h: 175, angle: 0, slideX: 0, slideY: -170, open: false, openProgress: 0, label: 'LOCK V' },
+      ],
       pins: [
         { x: 560, y: 315, r: 11 },
         { x: 1060, y: 320, r: 11 },

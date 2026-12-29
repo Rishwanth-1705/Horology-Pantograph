@@ -19,6 +19,8 @@
       this.targetRatio = targetRatio;
       this.tolerance = shapeCfg.tolerance || 28; // px radius around giant projected outline B
       this.winCoverage = shapeCfg.winCoverage !== undefined ? shapeCfg.winCoverage : 0.92;
+      this.minAccuracy = shapeCfg.minAccuracy !== undefined ? shapeCfg.minAccuracy : 0; // optional strict accuracy gate
+      this.accuracyBlocked = false;
       this.samplesPerEdge = shapeCfg.samplesPerEdge || 12;
 
       // Miniature blueprint vertices (in world coords sitting inside the Blueprint Pad under Node A)
@@ -49,6 +51,7 @@
       this.maxStreak = 0;
       this.precisionBonus = 0;
       this.completed = false;
+      this.accuracyBlocked = false;
       this.feedbackState = 'idle'; // 'idle' | 'perfect' | 'near' | 'off'
       this.lastDistB = 999;
       this.lastSamplePos = null;
@@ -119,6 +122,7 @@
       this.maxStreak = 0;
       this.precisionBonus = 0;
       this.completed = false;
+      this.accuracyBlocked = false;
       this.feedbackState = 'idle';
       this.lastDistB = 999;
       this.lastSamplePos = null;
@@ -248,16 +252,23 @@
 
       this.coverage = this.checkpoints.length > 0 ? this.litCount / this.checkpoints.length : 0;
 
-      // Auto-complete remaining final beads once winCoverage threshold is reached
+      // Auto-complete once winCoverage threshold is reached (and optional minAccuracy met!)
       let completedNow = false;
+      let accuracyRejected = false;
       if (this.coverage >= this.winCoverage && !this.completed) {
-        this.completed = true;
-        completedNow = true;
-        for (const cp of this.checkpoints) cp.lit = true;
-        for (const ed of this.edges) ed.done = true;
-        this.cornerStates.fill(true);
-        this.litCount = this.checkpoints.length;
-        this.coverage = 1;
+        if (this.minAccuracy > 0 && this.accuracy < this.minAccuracy) {
+          this.accuracyBlocked = true;
+          accuracyRejected = true;
+        } else {
+          this.accuracyBlocked = false;
+          this.completed = true;
+          completedNow = true;
+          for (const cp of this.checkpoints) cp.lit = true;
+          for (const ed of this.edges) ed.done = true;
+          this.cornerStates.fill(true);
+          this.litCount = this.checkpoints.length;
+          this.coverage = 1;
+        }
       }
 
       return {
@@ -265,6 +276,7 @@
         hitPoints,
         edgeCompleted,
         completedNow,
+        accuracyRejected,
         state,
         dist: nearest.dist,
         coveragePct: Math.round(this.coverage * 100),
@@ -331,6 +343,8 @@
       this.strokeSegments = active.strokeSegments;
       this.strokeMiniSegments = active.strokeMiniSegments;
       this.feedbackState = active.feedbackState;
+      this.minAccuracy = active.minAccuracy || 0;
+      this.accuracyBlocked = !!active.accuracyBlocked;
       this.coverage = this.getOverallCoverage();
       this.accuracy = this.getOverallAccuracy();
     }

@@ -1057,7 +1057,10 @@
             this._spawnSparks(outNode.x, outNode.y, '#ff7c8f', 1, 55);
           }
         }
-        if (trRes.completedNow) {
+        if (trRes.accuracyRejected) {
+          this.audio.playWarningBeep(true);
+          this.elObjective.textContent = `Accuracy ${this.state.tracer.accuracy}% is below ${this.state.tracer.minAccuracy}% requirement! Press C to clear & re-trace precisely.`;
+        } else if (trRes.completedNow) {
           this._startCompletionSequence('trace');
         }
       }
@@ -1078,7 +1081,13 @@
           }
 
           const zones = this.state.level.safeZones || [];
-          const inSafe = zones.some((z) => Math.hypot(this.state.pantograph.nodeA.x - z.x, this.state.pantograph.nodeA.y - z.y) <= z.r);
+          const inSafe = zones.some((z) => {
+            if (z.cycleDuration) {
+              const ph = (this.ui.time + (z.phaseOffset || 0)) % z.cycleDuration;
+              if (ph >= (z.activeDuration || z.cycleDuration * 0.6)) return false;
+            }
+            return Math.hypot(this.state.pantograph.nodeA.x - z.x, this.state.pantograph.nodeA.y - z.y) <= z.r;
+          });
           const hit = hz.checkPantographCollision(this.state.pantograph, slipColliders, inSafe ? 0.35 : 1.0);
           if (hit) {
             this.audio.playSpring();

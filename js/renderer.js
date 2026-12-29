@@ -1964,6 +1964,9 @@
       if (state.hazards && state.hazards.some((h) => h.phase === 'warn' || h.phase === 'slip')) {
         alerts.push({ text: 'MAINSPRING SLIP', color: '#ffae66' });
       }
+      if (state.tracer && state.tracer.accuracyBlocked) {
+        alerts.push({ text: `NEED ${state.tracer.minAccuracy}% ACC (C)`, color: '#ffcf70' });
+      }
       if (state.timeRemaining !== null && state.timeRemaining <= 15 && state.timeRemaining > 0) {
         alerts.push({ text: `CLOCK ${Math.ceil(state.timeRemaining)}s`, color: '#ff8ca0' });
       }
@@ -1993,27 +1996,67 @@
       ctx.restore();
     }
 
-    /* Limited Safe Positioning Areas: shields Control Node A from recoil & boosts precision focus */
+    /* Limited & Disappearing Safe Positioning Areas: cycles on/off with live radial countdown arc! */
     _drawSafeZones(ctx, zones, nodeA, time) {
       for (const z of zones) {
-        const inside = Math.hypot(nodeA.x - z.x, nodeA.y - z.y) <= z.r;
+        let active = true;
+        let fracLeft = 1;
+        let warning = false;
+        if (z.cycleDuration) {
+          const ph = ((time + (z.phaseOffset || 0)) % z.cycleDuration);
+          const act = z.activeDuration || z.cycleDuration * 0.6;
+          active = ph < act;
+          if (active) {
+            fracLeft = (act - ph) / act;
+            warning = (act - ph) < 1.8;
+          } else {
+            fracLeft = 0;
+          }
+        }
+        const inside = active && Math.hypot(nodeA.x - z.x, nodeA.y - z.y) <= z.r;
         ctx.save();
         ctx.beginPath();
         ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
-        ctx.fillStyle = inside
-          ? `rgba(92, 242, 184, ${0.14 + Math.sin(time * 4) * 0.04})`
-          : 'rgba(92, 242, 184, 0.045)';
-        ctx.fill();
-        ctx.strokeStyle = inside ? '#5cf2b8' : 'rgba(92, 242, 184, 0.34)';
-        ctx.lineWidth = inside ? 2.2 : 1.2;
-        ctx.setLineDash([5, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        if (!active) {
+          ctx.fillStyle = 'rgba(110, 130, 145, 0.03)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(120, 145, 165, 0.2)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 6]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          const col = warning ? '255, 198, 96' : '92, 242, 184';
+          ctx.fillStyle = inside
+            ? `rgba(${col}, ${0.15 + Math.sin(time * (warning ? 12 : 4)) * 0.05})`
+            : `rgba(${col}, 0.05)`;
+          ctx.fill();
+          ctx.strokeStyle = warning ? '#ffc660' : inside ? '#5cf2b8' : 'rgba(92, 242, 184, 0.36)';
+          ctx.lineWidth = inside ? 2.2 : 1.2;
+          ctx.setLineDash([5, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
 
-        ctx.fillStyle = inside ? 'rgba(92, 242, 184, 0.92)' : 'rgba(92, 242, 184, 0.45)';
+          // Radial countdown arc showing time left before zone disappears!
+          if (z.cycleDuration) {
+            ctx.beginPath();
+            ctx.arc(z.x, z.y, z.r + 3, -Math.PI / 2, -Math.PI / 2 + fracLeft * Math.PI * 2);
+            ctx.strokeStyle = warning ? '#ff9466' : 'rgba(92, 242, 184, 0.72)';
+            ctx.lineWidth = 2.4;
+            ctx.stroke();
+          }
+        }
+
+        ctx.fillStyle = !active
+          ? 'rgba(150, 175, 195, 0.38)'
+          : warning
+            ? '#ffd06e'
+            : inside
+              ? 'rgba(92, 242, 184, 0.95)'
+              : 'rgba(92, 242, 184, 0.48)';
         ctx.font = '700 7.5px "IBM Plex Mono", monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(inside ? 'SHIELDED' : z.label || 'SAFE', z.x, z.y - z.r - 5);
+        ctx.fillText(!active ? 'PHASED OUT' : inside ? (warning ? 'FADING!' : 'SHIELDED') : (z.label || 'SAFE'), z.x, z.y - z.r - 6);
         ctx.restore();
       }
     }

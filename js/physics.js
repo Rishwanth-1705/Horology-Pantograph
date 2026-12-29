@@ -296,10 +296,13 @@
       const det = state.detents[i];
       det.pulse = (det.pulse || 0) + safeDt * 3.5;
       if (!det.triggered && det.acceptsPallet) {
-        const dA = Math.hypot(state.pantograph.nodeA.x - det.x, state.pantograph.nodeA.y - det.y);
-        const dB = Math.hypot(state.pantograph.nodeB.x - det.x, state.pantograph.nodeB.y - det.y);
-        const hitR = det.r + state.pantograph.palletRadius + 18;
-        if (dA <= hitR || dB <= hitR) {
+        const p = state.pantograph;
+        const nodes = [p.nodeA, p.nodeB];
+        if (p.multiNode) nodes.push(p.nodeC);
+        if (p.fourNode) nodes.push(p.nodeD);
+        if (p.fiveNode) nodes.push(p.nodeE);
+        const hitR = det.r + p.palletRadius + 18;
+        if (nodes.some((n) => Math.hypot(n.x - det.x, n.y - det.y) <= hitR)) {
           det.triggered = true;
           det.pressAnim = 1;
           for (const gId of det.gateIds || []) {
