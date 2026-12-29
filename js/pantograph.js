@@ -86,6 +86,11 @@
       this.bendSign = cfg.bendSign !== undefined ? cfg.bendSign : -1;
       this.minA = cfg.minA !== undefined ? cfg.minA : 75;
       this.maxA = cfg.maxA !== undefined ? cfg.maxA : 340;
+      this.minPivotAngle = cfg.minPivotAngle !== undefined ? cfg.minPivotAngle : null; // radians around O
+      this.maxPivotAngle = cfg.maxPivotAngle !== undefined ? cfg.maxPivotAngle : null;
+      this.pivotAngle = 0;
+      this.prevPivotAngle = 0;
+      this.pivotVel = 0;
       this.boundsA = cfg.boundsA || null;
       this.boundsB = cfg.boundsB || null;
 
@@ -245,8 +250,15 @@
       const maxDist = Math.min(this.maxA, maxReachByArm);
       const clampedDist = clamp(dist, this.minA, Math.max(this.minA, maxDist));
 
-      x = this.anchor.x + (dx / dist) * clampedDist;
-      y = this.anchor.y + (dy / dist) * clampedDist;
+      // Enforce optional angular sector movement restriction around Anchor Pivot O
+      let ang = Math.atan2(dy, dx);
+      if (this.minPivotAngle !== null && this.maxPivotAngle !== null) {
+        if (ang < this.minPivotAngle) ang = this.minPivotAngle;
+        if (ang > this.maxPivotAngle) ang = this.maxPivotAngle;
+      }
+
+      x = this.anchor.x + Math.cos(ang) * clampedDist;
+      y = this.anchor.y + Math.sin(ang) * clampedDist;
 
       // Also enforce outer output node workspace bounds, reflecting back through linkage
       let bx = this.anchor.x + (x - this.anchor.x) * ratio;
@@ -374,8 +386,11 @@
       this.nodeA.x = c.x;
       this.nodeA.y = c.y;
       this.syncFromA();
+      this.pivotAngle = Math.atan2(this.nodeA.y - this.anchor.y, this.nodeA.x - this.anchor.x);
+      this.pivotVel = (this.pivotAngle - this.prevPivotAngle) / safeDt;
+      this.prevPivotAngle = this.pivotAngle;
 
-      // Resolve physical collisions of BOTH Node A and Node B against giant brass walls & closed gates
+      // Resolve physical collisions of ALL linked nodes against giant walls, closed gates & moving gears
       let bumpEvent = null;
       if (colliders && colliders.length) {
         const res = this.resolveWallCollisions(colliders);
@@ -383,7 +398,6 @@
           bumpEvent = res;
           this.lastBump = { ...res, life: 1.0 };
           this.lastBumpCooldown = 0.14;
-          // Also pull target gently back so player doesn't rubberband deeply inside a solid wall
           this.targetA.x = this.targetA.x * 0.72 + this.nodeA.x * 0.28;
           this.targetA.y = this.targetA.y * 0.72 + this.nodeA.y * 0.28;
         }
@@ -507,6 +521,73 @@
       return null;
     }
 
+    /* Real physical gear-vs-pantograph collision + subtle tangential tooth deflection */
+    resolveGearCollisions(gears, dt = 1 / 60) {
+      if (!gears || !gears.length) return null;
+      let strongest = null;
+      const invRatio = 1 / this.ratio;
+      const invMid = 1 / (this.multiNode ? this.getMidRatio() : this.ratio);
+
+      const nodes = [
+        { key: 'A', node: this.nodeA, r: this.nodeCollisionRadiusA, scaleBack: 1 },
+        { key: 'B', node: this.nodeB, r: this.nodeCollisionRadiusB, scaleBack: invMid },
+      ];
+      if (this.multiNode) {
+        nodes.push({ key: 'C', node: this.nodeC, r: this.nodeCollisionRadiusC, scaleBack: invRatio });
+      }
+
+      for (const n of nodes) {
+        for (let i = 0; i < gears.length; i++) {
+          const g = gears[i];
+          const gearOuterR = g.r + 5; // includes physical tooth crown
+          const dx = n.node.x - g.x;
+          const dy = n.node.y - g.y;
+          const dist = Math.hypot(dx, dy);
+          const minDist = gearOuterR + n.r;
+          if (dist < minDist) {
+            const nx = dist > 0.001 ? dx / dist : 0;
+            const ny = dist > 0.001 ? dy / dist : -1;
+            const pen = minDist - dist;
+
+            // Gentle tangential tooth carry from spinning gear rim
+            const tx = -ny;
+            const ty = nx;
+            const toothPush = clamp(g.omega * gearOuterR * dt * 0.35, -4, 4);
+
+            const sx = (nx * pen + tx * toothPush) * n.scaleBack;
+            const sy = (ny * pen + ty * toothPush) * n.scaleBack;
+            this.nodeA.x += sx;
+            this.nodeA.y += sy;
+            this.targetA.x = this.targetA.x * 0.65 + this.nodeA.x * 0.35;
+            this.targetA.y = this.targetA.y * 0.65 + this.nodeA.y * 0.35;
+            this.syncFromA();
+
+            if (!strongest || pen > strongest.pen) {
+              strongest = {
+                type: 'gearBump',
+                which: n.key,
+                x: g.x + nx * gearOuterR,
+                y: g.y + ny * gearOuterR,
+                nx,
+                ny,
+                pen,
+              };
+            }
+          }
+        }
+      }
+
+      if (strongest && strongest.pen > 0.5) {
+        this.lastBump = { ...strongest, life: 1.0 };
+        return strongest;
+      }
+      return null;
+    }
+
+    flipElbow() {
+      this.bendSign *= -1;
+    }
+
     /* Compatibility wrapper for any callers using updateVelocities(dt) */
     updateVelocities(dt) {
       return this.stepSmooth(dt, null);
@@ -552,6 +633,12 @@
           x: O.x + vx * 0.5 + nx * h,
           y: O.y + vy * 0.5 + ny * h,
         };
+        const pivotDeg = Math.round((Math.atan2(vy, vx) * 180) / Math.PI);
+        const elbowAng = Math.abs(
+          Math.atan2(O.y - C_elbow.y, O.x - C_elbow.x) -
+          Math.atan2(out.y - C_elbow.y, out.x - C_elbow.x)
+        );
+        const elbowDeg = Math.round((Math.min(elbowAng, Math.PI * 2 - elbowAng) * 180) / Math.PI);
         const D = {
           x: O.x + s * (C_elbow.x - O.x),
           y: O.y + s * (C_elbow.y - O.y),
@@ -603,6 +690,8 @@
         return {
           mode: this.multiNode ? 'multi' : 'parallel',
           ratio: this.ratio,
+          pivotDeg,
+          elbowDeg,
           slideFrac: s,
           bars,
           collars,
@@ -690,6 +779,8 @@
         bendSign: this.bendSign,
         minA: this.minA,
         maxA: this.maxA,
+        minPivotAngle: this.minPivotAngle,
+        maxPivotAngle: this.maxPivotAngle,
         boundsA: this.boundsA,
         boundsB: this.boundsB,
         palletALen: this.palletALen,

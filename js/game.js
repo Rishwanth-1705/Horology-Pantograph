@@ -523,6 +523,10 @@
           else this.resetBall();
         } else if (k === 'c') {
           this.clearTrace();
+        } else if (k === 'f') {
+          this.state.pantograph.flipElbow();
+          this.audio.playDetentUnlock();
+          this._spawnSparks(this.state.pantograph.anchor.x, this.state.pantograph.anchor.y, '#74d4f7', 10, 110);
         } else if (k === 'g') {
           this.ui.showGuide = !this.ui.showGuide;
           this._syncHUD();
@@ -892,6 +896,14 @@
         this.audio.playBrassHit(0.28);
         this._spawnSparks(bump.x, bump.y, '#ffe291', 5, 85);
         this.ui.shake = Math.max(this.ui.shake, 0.14);
+        this.trajectoryDirty = true;
+      }
+
+      // Real physical gear-vs-pantograph collision (planetary & drive gears push linked nodes cleanly!)
+      const gearBump = this.state.pantograph.resolveGearCollisions(this.state.gears, dt);
+      if (gearBump) {
+        this.audio.playBrassHit(0.24);
+        this._spawnSparks(gearBump.x, gearBump.y, '#ffda80', 4, 80);
         this.trajectoryDirty = true;
       }
 

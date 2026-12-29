@@ -347,6 +347,8 @@
         bendSign: -1,
         minA: 72,
         maxA: 420,
+        minPivotAngle: 0.08, // ~4.6° lower sector stop-pin
+        maxPivotAngle: 1.24, // ~71° upper sector stop-pin (covers all 3 pads cleanly!)
         boundsA: { xMin: 215, xMax: 655, yMin: 185, yMax: 525 },
         boundsB: { xMin: 290, xMax: 1495, yMin: 160, yMax: 845 },
         palletALen: 74,

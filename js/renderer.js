@@ -1848,6 +1848,61 @@
         this._drawTraceRibbon(ctx, p.traceB, '243, 215, 150', 3.4);
       }
 
+      // 2. Angular Pivot Protractor Sector & Mechanical Brass Stop-Pins around PIVOT O
+      if (p.minPivotAngle !== null && p.maxPivotAngle !== null) {
+        const arcR = 62;
+        ctx.save();
+        ctx.translate(O.x, O.y);
+        ctx.beginPath();
+        ctx.arc(0, 0, arcR, p.minPivotAngle, p.maxPivotAngle);
+        ctx.strokeStyle = p.limitFlash > 0.05
+          ? `rgba(255, 204, 102, ${0.55 + p.limitFlash * 0.45})`
+          : 'rgba(243, 215, 150, 0.34)';
+        ctx.lineWidth = p.limitFlash > 0.05 ? 3 : 2;
+        ctx.stroke();
+
+        const tickCount = 12;
+        for (let i = 0; i <= tickCount; i++) {
+          const a = p.minPivotAngle + ((p.maxPivotAngle - p.minPivotAngle) * i) / tickCount;
+          const inner = i % 3 === 0 ? arcR - 9 : arcR - 5;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+          ctx.lineTo(Math.cos(a) * (arcR + 2), Math.sin(a) * (arcR + 2));
+          ctx.strokeStyle = i % 3 === 0 ? 'rgba(255, 232, 165, 0.65)' : 'rgba(116, 212, 247, 0.38)';
+          ctx.lineWidth = i % 3 === 0 ? 1.5 : 1;
+          ctx.stroke();
+        }
+
+        for (const lim of [p.minPivotAngle, p.maxPivotAngle]) {
+          const sx = Math.cos(lim) * arcR;
+          const sy = Math.sin(lim) * arcR;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 4.8, 0, Math.PI * 2);
+          ctx.fillStyle = p.limitFlash > 0.1 ? '#ffdf88' : '#b88836';
+          ctx.fill();
+          ctx.strokeStyle = '#fff3cf';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      if (linkage.pivotDeg !== undefined) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(9, 19, 29, 0.82)';
+        this._roundRect(ctx, O.x - 32, O.y - 48, 64, 16, 4);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(116, 212, 247, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#c8f1ff';
+        ctx.font = '600 8.5px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`∠${linkage.pivotDeg}°`, O.x, O.y - 40);
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.strokeStyle = p.ratioPulse > 0.05
         ? `rgba(243, 215, 150, ${0.35 + p.ratioPulse * 0.45})`
@@ -1865,16 +1920,21 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
+      // Live scale ratio badge hovering near the midpoint of the projection ray (+ calibration cue!)
       const midX = (A.x + out.x) * 0.5;
       const midY = (A.y + out.y) * 0.5 - 14;
-      const badgeTxt = `×${Math.abs(p.ratio).toFixed(2)}`;
-      ctx.fillStyle = 'rgba(9, 19, 29, 0.8)';
-      this._roundRect(ctx, midX - 24, midY - 9, 48, 18, 4);
+      const offScale = Math.abs(Math.abs(p.ratio) - Math.abs(p.defaultRatio)) > 0.14;
+      const badgeTxt = offScale
+        ? `×${Math.abs(p.ratio).toFixed(2)} → ${Math.abs(p.defaultRatio).toFixed(2)}`
+        : `×${Math.abs(p.ratio).toFixed(2)}`;
+      const bw = offScale ? 96 : 48;
+      ctx.fillStyle = offScale ? 'rgba(58, 36, 10, 0.88)' : 'rgba(9, 19, 29, 0.8)';
+      this._roundRect(ctx, midX - bw * 0.5, midY - 9, bw, 18, 4);
       ctx.fill();
-      ctx.strokeStyle = p.ratioPulse > 0.05 ? '#ffe291' : 'rgba(243, 215, 150, 0.42)';
+      ctx.strokeStyle = offScale ? '#ffd06e' : p.ratioPulse > 0.05 ? '#ffe291' : 'rgba(243, 215, 150, 0.42)';
       ctx.lineWidth = 1;
       ctx.stroke();
-      ctx.fillStyle = p.ratioPulse > 0.05 ? '#fff1be' : '#f3d796';
+      ctx.fillStyle = offScale ? '#ffe79e' : p.ratioPulse > 0.05 ? '#fff1be' : '#f3d796';
       ctx.font = '600 9.5px "IBM Plex Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1965,6 +2025,14 @@
       ctx.strokeStyle = '#5c3e14';
       ctx.lineWidth = 0.8;
       ctx.stroke();
+
+      if (col.label) {
+        ctx.fillStyle = '#241606';
+        ctx.font = '700 6.5px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(col.label, 0, 0.5);
+      }
 
       ctx.restore();
     }
