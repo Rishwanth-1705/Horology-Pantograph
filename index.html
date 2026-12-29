@@ -29,6 +29,10 @@
       <nav class="level-strip" aria-label="Level selector" id="levelStrip"></nav>
 
       <div class="hud-telemetry">
+        <div class="stat-pill hidden" id="waterPill" title="Seconds until next rising water surge">
+          <span class="stat-label">SURGE</span>
+          <span class="stat-value" id="hudWater">10s</span>
+        </div>
         <div class="stat-pill" title="Blueprint outline trace progress">
           <span class="stat-label">TRACE</span>
           <span class="stat-value" id="hudTrace">0%</span>
@@ -68,9 +72,13 @@
           <span class="node-swatch swatch-a"></span>
           <span>A &middot; ENTRY</span>
         </button>
-        <button class="node-btn node-b" id="btnNodeB" type="button" title="Focus Node B · Exit Pallet (Tab)">
+        <button class="node-btn node-b" id="btnNodeB" type="button" title="Focus Node B · Exit / Relay Pallet (Tab)">
           <span class="node-swatch swatch-b"></span>
-          <span>B &middot; EXIT</span>
+          <span id="labelNodeB">B &middot; EXIT</span>
+        </button>
+        <button class="node-btn node-c hidden" id="btnNodeC" type="button" title="Focus Node C · Grand Output Stylus (Tab)">
+          <span class="node-swatch swatch-c"></span>
+          <span>C &middot; OUTPUT</span>
         </button>
         <div class="tilt-control" title="Pallet Angle (Q / E or Mouse Wheel)">
           <span class="stat-label">TILT</span>

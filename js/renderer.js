@@ -8,11 +8,20 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
+      this.worldW = WORLD_W;
+      this.worldH = WORLD_H;
       this.dpr = 1;
       this.viewScale = 1;
       this.viewOffsetX = 0;
       this.viewOffsetY = 0;
-      this.bgCanvas = null; // Offscreen cached static dial backdrop for crisp 60fps
+      this.bgCanvas = null;
+      this.resize();
+    }
+
+    setWorldSize(w, h) {
+      if (this.worldW === w && this.worldH === h && this.bgCanvas) return;
+      this.worldW = w;
+      this.worldH = h;
       this.resize();
     }
 
@@ -25,16 +34,16 @@
       this.canvas.style.width = w + 'px';
       this.canvas.style.height = h + 'px';
 
-      // Preserve 16:9 virtual world framed cleanly inside top & bottom HUD plaques
+      // Preserve level aspect ratio framed cleanly inside top & bottom HUD plaques
       const padTop = 52;
       const padBottom = 56;
       const availW = Math.max(320, w - 16);
       const availH = Math.max(200, h - padTop - padBottom);
-      const scaleX = availW / WORLD_W;
-      const scaleY = availH / WORLD_H;
+      const scaleX = availW / this.worldW;
+      const scaleY = availH / this.worldH;
       this.viewScale = Math.min(scaleX, scaleY);
-      this.viewOffsetX = (w - WORLD_W * this.viewScale) * 0.5;
-      this.viewOffsetY = padTop + (availH - WORLD_H * this.viewScale) * 0.5;
+      this.viewOffsetX = (w - this.worldW * this.viewScale) * 0.5;
+      this.viewOffsetY = padTop + (availH - this.worldH * this.viewScale) * 0.5;
       this._buildBackdropCache();
     }
 
@@ -49,56 +58,54 @@
     }
 
     _buildBackdropCache() {
+      const W = this.worldW;
+      const H = this.worldH;
       const c = document.createElement('canvas');
-      c.width = WORLD_W;
-      c.height = WORLD_H;
+      c.width = W;
+      c.height = H;
       const ctx = c.getContext('2d');
 
-      // Deep sapphire-slate watchmaker's movement plate
-      const bgGrad = ctx.createRadialGradient(WORLD_W * 0.5, WORLD_H * 0.48, 40, WORLD_W * 0.5, WORLD_H * 0.5, 760);
+      const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.48, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.62);
       bgGrad.addColorStop(0, '#162c42');
       bgGrad.addColorStop(0.55, '#0e1f30');
       bgGrad.addColorStop(1, '#07111b');
       ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      ctx.fillRect(0, 0, W, H);
 
-      // Subtle drafting millimeter grid
       ctx.strokeStyle = 'rgba(116, 212, 247, 0.045)';
       ctx.lineWidth = 1;
-      for (let x = 0; x <= WORLD_W; x += 40) {
+      for (let x = 0; x <= W; x += 40) {
         ctx.beginPath();
         ctx.moveTo(x + 0.5, 0);
-        ctx.lineTo(x + 0.5, WORLD_H);
+        ctx.lineTo(x + 0.5, H);
         ctx.stroke();
       }
-      for (let y = 0; y <= WORLD_H; y += 40) {
+      for (let y = 0; y <= H; y += 40) {
         ctx.beginPath();
         ctx.moveTo(0, y + 0.5);
-        ctx.lineTo(WORLD_W, y + 0.5);
+        ctx.lineTo(W, y + 0.5);
         ctx.stroke();
       }
 
-      // Major drafting lines
       ctx.strokeStyle = 'rgba(217, 174, 96, 0.055)';
-      for (let x = 0; x <= WORLD_W; x += 160) {
+      for (let x = 0; x <= W; x += 160) {
         ctx.beginPath();
         ctx.moveTo(x + 0.5, 0);
-        ctx.lineTo(x + 0.5, WORLD_H);
+        ctx.lineTo(x + 0.5, H);
         ctx.stroke();
       }
-      for (let y = 0; y <= WORLD_H; y += 160) {
+      for (let y = 0; y <= H; y += 160) {
         ctx.beginPath();
         ctx.moveTo(0, y + 0.5);
-        ctx.lineTo(WORLD_W, y + 0.5);
+        ctx.lineTo(W, y + 0.5);
         ctx.stroke();
       }
 
-      // Giant pocket-watch dial chapter ring engraved behind playfield
-      const cx = WORLD_W * 0.5;
-      const cy = WORLD_H * 0.5;
+      const cx = W * 0.5;
+      const cy = H * 0.5;
+      const maxR = Math.max(W, H) * 0.52;
 
-      // Guilloché concentric rings
-      for (let r = 80; r <= 620; r += 36) {
+      for (let r = 80; r <= maxR; r += 36) {
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.strokeStyle = r % 72 === 0 ? 'rgba(217, 174, 96, 0.085)' : 'rgba(116, 212, 247, 0.04)';
@@ -106,8 +113,7 @@
         ctx.stroke();
       }
 
-      // Outer brass bezel frame & pocket-watch winding track
-      const dialR = 540;
+      const dialR = Math.min(W, H) * 0.72;
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, dialR, 0, Math.PI * 2);
@@ -121,7 +127,6 @@
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
-      // Minute ticks around the giant pocket-watch dial
       for (let i = 0; i < 60; i++) {
         const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
         const isHour = i % 5 === 0;
@@ -135,7 +140,6 @@
         ctx.stroke();
       }
 
-      // Roman numerals (subtle background engraving)
       ctx.fillStyle = 'rgba(243, 215, 150, 0.14)';
       ctx.font = '700 26px Cinzel, Georgia, serif';
       ctx.textAlign = 'center';
@@ -152,28 +156,25 @@
       }
       ctx.restore();
 
-      // Ornate recessed movement border bezel
       ctx.strokeStyle = 'rgba(207, 162, 82, 0.42)';
       ctx.lineWidth = 4;
-      ctx.strokeRect(46, 46, WORLD_W - 92, WORLD_H - 92);
+      ctx.strokeRect(46, 46, W - 92, H - 92);
       ctx.strokeStyle = 'rgba(243, 215, 150, 0.14)';
       ctx.lineWidth = 1;
-      ctx.strokeRect(52, 52, WORLD_W - 104, WORLD_H - 104);
+      ctx.strokeRect(52, 52, W - 104, H - 104);
 
-      // Corner brass mounting screws on the frame
       const corners = [
         [62, 62],
-        [WORLD_W - 62, 62],
-        [62, WORLD_H - 62],
-        [WORLD_W - 62, WORLD_H - 62],
+        [W - 62, 62],
+        [62, H - 62],
+        [W - 62, H - 62],
       ];
       corners.forEach(([sx, sy], i) => this._drawScrew(ctx, sx, sy, 6.5, 0.6 + i * 0.9));
 
-      // Subtle watchmaker watermark
       ctx.fillStyle = 'rgba(243, 215, 150, 0.06)';
       ctx.font = '600 11px "IBM Plex Mono", monospace';
       ctx.textAlign = 'right';
-      ctx.fillText('SWISS MOVEMENT · 17 JEWELS · ANTIMAGNETIC · CAL. 1894', WORLD_W - 72, WORLD_H - 58);
+      ctx.fillText(`SWISS MOVEMENT · ${W}×${H} · 17 JEWELS · CAL. 1894`, W - 72, H - 58);
 
       this.bgCanvas = c;
     }
@@ -214,6 +215,13 @@
 
       // 3b. Target Engraving Outline & Live Drawing Progress on the Giant Walls
       if (state.tracer) {
+        if (state.tracer.shapes) {
+          state.tracer.shapes.forEach((sh, idx) => {
+            if (idx !== state.tracer.stageIndex) {
+              this._drawGhostGiantShape(ctx, sh, idx < state.tracer.stageIndex);
+            }
+          });
+        }
         this._drawGiantBlueprintShape(ctx, state.tracer, state.pantograph, ui.time);
         if (ui.completionAnim > 0) {
           this._drawCompletionAnimation(ctx, state.tracer, ui.completionAnim, ui.time);
@@ -267,10 +275,17 @@
         if (!pin.collected) this._drawPin(ctx, pin, ui.time);
       }
 
-      // 13. The Signature Two-Node Escapement-Pallet Pantograph!
+      // 13. The Signature Two-Node / Three-Node Escapement-Pallet Pantograph!
       this._drawPantograph(ctx, state.pantograph, ui);
 
-      // 14. Level 1 Diegetic Hint Arrow (fades once player interacts)
+      // 13b. Lower Control Levers (drain flood before they submerge every 10s!)
+      if (state.levers && state.levers.length) {
+        for (const lv of state.levers) {
+          this._drawLever(ctx, lv, ui.time);
+        }
+      }
+
+      // 14. Level 1 Diegetic Hint Arrow
       if (state.level.hintArrow && !ui.hasInteracted && !state.ball.launched) {
         this._drawHintArrow(ctx, state.level.hintArrow, ui.time);
       }
@@ -278,6 +293,11 @@
       // 15. Balance Sphere & motion trail
       this._drawBallTrail(ctx, ui.trail);
       this._drawBall(ctx, state.ball);
+
+      // 15b. Rising flood water overlay
+      if (state.water && state.water.enabled) {
+        this._drawWater(ctx, state.water, this.worldW, this.worldH, ui.time);
+      }
 
       // 16. Brass spark / ruby glint / victory particles
       this._drawParticles(ctx, ui.particles);
@@ -959,8 +979,15 @@
         ctx.restore();
       }
 
-      // Miniature target outline inside Blueprint Pad (mirrors Giant Wall target!)
+      // Miniature target outline(s) inside Blueprint Pad
       if (state.tracer) {
+        if (state.tracer.shapes) {
+          state.tracer.shapes.forEach((sh, idx) => {
+            if (idx !== state.tracer.stageIndex) {
+              this._drawGhostMiniShape(ctx, sh, idx < state.tracer.stageIndex);
+            }
+          });
+        }
         this._drawMiniBlueprintShape(ctx, state.tracer, time, !!pad.showGhostTracer);
       } else if (pad.targetA) {
         const tx = pad.targetA.x;
@@ -1325,19 +1352,191 @@
       ctx.restore();
     }
 
+    _drawGhostMiniShape(ctx, sh, completed) {
+      ctx.save();
+      ctx.beginPath();
+      sh.miniVerts.forEach((v, i) => (i === 0 ? ctx.moveTo(v.x, v.y) : ctx.lineTo(v.x, v.y)));
+      if (sh.closed) ctx.closePath();
+      ctx.fillStyle = completed ? 'rgba(92, 242, 184, 0.14)' : 'rgba(116, 212, 247, 0.04)';
+      ctx.fill();
+      ctx.strokeStyle = completed ? 'rgba(92, 242, 184, 0.65)' : 'rgba(128, 224, 255, 0.24)';
+      ctx.lineWidth = completed ? 2.2 : 1.2;
+      if (!completed) ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    _drawGhostGiantShape(ctx, sh, completed) {
+      ctx.save();
+      ctx.beginPath();
+      sh.wallVerts.forEach((v, i) => (i === 0 ? ctx.moveTo(v.x, v.y) : ctx.lineTo(v.x, v.y)));
+      if (sh.closed) ctx.closePath();
+      ctx.fillStyle = completed ? 'rgba(243, 215, 150, 0.12)' : 'rgba(243, 215, 150, 0.025)';
+      ctx.fill();
+      ctx.strokeStyle = completed ? 'rgba(255, 226, 145, 0.85)' : 'rgba(243, 215, 150, 0.22)';
+      ctx.lineWidth = completed ? 3.5 : 1.5;
+      if (!completed) ctx.setLineDash([6, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (completed) {
+        ctx.fillStyle = 'rgba(92, 242, 184, 0.8)';
+        ctx.font = '700 10px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('✓ ' + sh.name, sh.wallCenter.x, sh.wallCenter.y);
+      }
+      ctx.restore();
+    }
+
+    _drawLever(ctx, lv, time) {
+      ctx.save();
+      ctx.translate(lv.x, lv.y);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      this._roundRect(ctx, -26, -24, 56, 52, 6);
+      ctx.fill();
+
+      const bg = ctx.createLinearGradient(0, -24, 0, 24);
+      if (lv.submerged) {
+        bg.addColorStop(0, '#2a4d66');
+        bg.addColorStop(1, '#122536');
+      } else if (lv.pulled) {
+        bg.addColorStop(0, '#255a4c');
+        bg.addColorStop(1, '#103028');
+      } else {
+        bg.addColorStop(0, '#966d2e');
+        bg.addColorStop(1, '#4a3210');
+      }
+      this._roundRect(ctx, -24, -24, 48, 48, 6);
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.strokeStyle = lv.submerged ? '#4d92b5' : lv.pulled ? '#5cf2b8' : '#ffe291';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      if (!lv.submerged && !lv.pulled) {
+        const pr = 28 + Math.sin(time * 4.5) * 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, pr, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 226, 145, 0.45)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      const armAng = lv.pulled ? 0.58 : -0.58;
+      ctx.save();
+      ctx.rotate(armAng);
+      ctx.strokeStyle = lv.submerged ? '#6aa0ba' : '#f7e0a0';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 8);
+      ctx.lineTo(0, -20);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -22, 7.5, 0, Math.PI * 2);
+      ctx.fillStyle = lv.submerged ? '#497f9c' : lv.pulled ? '#5cf2b8' : '#e03b60';
+      ctx.fill();
+      ctx.strokeStyle = '#fff5da';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = lv.submerged ? '#7ec6e6' : lv.pulled ? '#5cf2b8' : '#ffe59c';
+      ctx.font = '700 8.5px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(lv.label || 'LEVER', 0, 34);
+      ctx.fillStyle = lv.submerged ? 'rgba(126,198,230,0.8)' : 'rgba(255,255,255,0.72)';
+      ctx.font = '600 8px "IBM Plex Mono", monospace';
+      ctx.fillText(lv.submerged ? 'SUBMERGED' : lv.pulled ? 'DRAINED' : 'PULL DRAIN', 0, 45);
+      ctx.restore();
+    }
+
+    _drawWater(ctx, water, W, H, time) {
+      const yBase = water.currentY;
+      if (yBase >= H) return;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      ctx.lineTo(0, yBase);
+      for (let x = 0; x <= W; x += 28) {
+        const wy = yBase + Math.sin(x * 0.016 + time * 2.6) * 5.5 + Math.cos(x * 0.032 - time * 1.9) * 2.8;
+        ctx.lineTo(x, wy);
+      }
+      ctx.lineTo(W, H);
+      ctx.closePath();
+
+      const wg = ctx.createLinearGradient(0, yBase, 0, H);
+      wg.addColorStop(0, 'rgba(34, 158, 198, 0.42)');
+      wg.addColorStop(0.22, 'rgba(16, 98, 146, 0.56)');
+      wg.addColorStop(1, 'rgba(6, 42, 72, 0.72)');
+      ctx.fillStyle = wg;
+      ctx.fill();
+
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(160, 236, 255, 0.1)';
+      ctx.lineWidth = 22;
+      for (let i = -2; i < 12; i++) {
+        const rx = i * 165 + Math.sin(time * 0.7 + i) * 35;
+        ctx.beginPath();
+        ctx.moveTo(rx, yBase - 10);
+        ctx.lineTo(rx - 95, H + 20);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 18; i++) {
+        const bx = ((i * 97 + Math.sin(time * 0.8 + i) * 26) % (W - 120)) + 60;
+        const speed = 26 + (i % 4) * 14;
+        const span = Math.max(20, H - yBase);
+        const by = H - ((time * speed + i * 53) % span);
+        const br = 2 + (i % 3) * 1.6;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(195, 244, 255, 0.45)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 22) {
+        const wy = yBase + Math.sin(x * 0.016 + time * 2.6) * 5.5 + Math.cos(x * 0.032 - time * 1.9) * 2.8;
+        if (x === 0) ctx.moveTo(x, wy);
+        else ctx.lineTo(x, wy);
+      }
+      ctx.strokeStyle = water.surgeFlash > 0.1 ? '#ff9fb0' : '#9eeaff';
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+
+      const secs = Math.max(0, Math.ceil(water.nextSurgeIn));
+      const warn = secs <= 3;
+      const bx = W - 210;
+      const by = Math.max(85, yBase - 28);
+      ctx.fillStyle = warn ? 'rgba(68, 16, 28, 0.88)' : 'rgba(8, 24, 38, 0.85)';
+      this._roundRect(ctx, bx, by, 148, 22, 4);
+      ctx.fill();
+      ctx.strokeStyle = warn ? '#ff8ca0' : '#74d4f7';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.fillStyle = warn ? '#ffb5c2' : '#c6f1ff';
+      ctx.font = '700 9.5px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`WATER SURGE: ${secs}s`, bx + 74, by + 11.5);
+      ctx.restore();
+    }
+
     _drawPantograph(ctx, p, ui) {
       const linkage = p.getLinkageJoints();
       const O = p.anchor;
       const A = p.nodeA;
-      const B = p.nodeB;
+      const out = p.getOutputNode();
 
-      // 1. Synchronized dual trace ribbons (cyan miniature ink A -> giant gold projection B!)
       if (p.traceA && p.traceA.length > 1) {
         this._drawTraceRibbon(ctx, p.traceA, '116, 212, 247', 2.4);
         this._drawTraceRibbon(ctx, p.traceB, '243, 215, 150', 3.4);
       }
 
-      // 2. Blueprint collinear projection ray (O — A — B)
       ctx.save();
       ctx.strokeStyle = p.ratioPulse > 0.05
         ? `rgba(243, 215, 150, ${0.35 + p.ratioPulse * 0.45})`
@@ -1347,17 +1546,16 @@
       ctx.beginPath();
       if (p.ratio > 0) {
         ctx.moveTo(O.x, O.y);
-        ctx.lineTo(B.x, B.y);
+        ctx.lineTo(out.x, out.y);
       } else {
         ctx.moveTo(A.x, A.y);
-        ctx.lineTo(B.x, B.y);
+        ctx.lineTo(out.x, out.y);
       }
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Live scale ratio badge hovering near the midpoint of the projection ray
-      const midX = (A.x + B.x) * 0.5;
-      const midY = (A.y + B.y) * 0.5 - 14;
+      const midX = (A.x + out.x) * 0.5;
+      const midY = (A.y + out.y) * 0.5 - 14;
       const badgeTxt = `×${Math.abs(p.ratio).toFixed(2)}`;
       ctx.fillStyle = 'rgba(9, 19, 29, 0.8)';
       this._roundRect(ctx, midX - 24, midY - 9, 48, 18, 4);
@@ -1372,26 +1570,19 @@
       ctx.fillText(badgeTxt, midX, midY + 0.5);
       ctx.restore();
 
-      // 3. Articulated 4-bar brass linkage arms with engraved ratio ruler ticks
       for (const bar of linkage.bars) {
         this._drawLinkageBar(ctx, bar.p1, bar.p2, bar.width, bar.role, bar.hasRuler);
       }
-
-      // 4. Sliding calibrated brass trunnion collars (with thumbscrews!)
       if (linkage.collars) {
         for (const col of linkage.collars) {
           this._drawSlidingCollar(ctx, col, p.ratioPulse);
         }
       }
-
-      // 5. Realistic stepped pivot connections (bolted rosette anchor O, steel washers, ruby caps)
       for (const pvObj of linkage.pivots) {
         const pv = pvObj.pt || pvObj;
         const kind = pvObj.kind || 'elbow';
         this._drawPivotJoint(ctx, pv, kind);
       }
-
-      // 6. Tactile wall-collision bump ripple when linked Node A or Node B hits a giant wall
       if (p.lastBump) {
         const b = p.lastBump;
         ctx.save();
@@ -1404,10 +1595,12 @@
         ctx.restore();
       }
 
-      // 7. Physical Escapement Pallet Blades & glowing Node Handles (A & B) with live drawing feedback tint
       const fb = ui.feedbackState || 'idle';
-      this._drawPalletNode(ctx, p.getPalletSegment('A'), 'A', ui.activeNode === 'A', ui.hoverNode === 'A', p.pulseA, ui.time, fb);
-      this._drawPalletNode(ctx, p.getPalletSegment('B'), 'B', ui.activeNode === 'B', ui.hoverNode === 'B', p.pulseB, ui.time, fb);
+      this._drawPalletNode(ctx, p.getPalletSegment('A'), 'A', ui.activeNode === 'A', ui.hoverNode === 'A', p.pulseA, ui.time, fb, false);
+      this._drawPalletNode(ctx, p.getPalletSegment('B'), 'B', ui.activeNode === 'B', ui.hoverNode === 'B', p.pulseB, ui.time, p.multiNode ? 'idle' : fb, p.multiNode);
+      if (p.multiNode) {
+        this._drawPalletNode(ctx, p.getPalletSegment('C'), 'C', ui.activeNode === 'C', ui.hoverNode === 'C', p.pulseC, ui.time, fb, false);
+      }
     }
 
     _drawTraceRibbon(ctx, pts, rgb, maxWidth) {
@@ -1569,6 +1762,10 @@
       } else if (role === 'tie') {
         grad.addColorStop(0, '#9bd2f2');
         grad.addColorStop(1, '#264f6d');
+      } else if (role === 'relay') {
+        grad.addColorStop(0, '#c8b8f5');
+        grad.addColorStop(0.5, '#6e5ca8');
+        grad.addColorStop(1, '#312654');
       } else {
         grad.addColorStop(0, '#b3cee5');
         grad.addColorStop(0.5, '#5b7c98');
@@ -1606,19 +1803,20 @@
       ctx.restore();
     }
 
-    _drawPalletNode(ctx, seg, which, isActive, isHover, pulse, time, feedbackState = 'idle') {
+    _drawPalletNode(ctx, seg, which, isActive, isHover, pulse, time, feedbackState = 'idle', isRelay = false) {
       const isA = which === 'A';
+      const isC = which === 'C';
       const fbAccent =
         feedbackState === 'perfect' ? '#5cf2b8' : feedbackState === 'off' ? '#ff7c8f' : null;
-      const accent = fbAccent && (isActive || !isA) ? fbAccent : isA ? '#74d4f7' : '#f3d796';
+      const baseAccent = isA ? '#74d4f7' : isRelay ? '#bfa8ff' : '#f3d796';
+      const baseRgb = isA ? '116, 212, 247' : isRelay ? '191, 168, 255' : '243, 215, 150';
+      const accent = fbAccent && (isActive || isC || (!isA && !isRelay)) ? fbAccent : baseAccent;
       const accentRgb =
-        feedbackState === 'perfect' && !isA
+        feedbackState === 'perfect' && (isC || (!isA && !isRelay))
           ? '92, 242, 184'
-          : feedbackState === 'off' && !isA
+          : feedbackState === 'off' && (isC || (!isA && !isRelay))
             ? '255, 124, 143'
-            : isA
-              ? '116, 212, 247'
-              : '243, 215, 150';
+            : baseRgb;
 
       ctx.save();
       ctx.translate(seg.cx, seg.cy);

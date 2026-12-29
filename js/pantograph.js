@@ -63,9 +63,13 @@
   class EscapementPantograph {
     constructor(cfg) {
       this.anchor = { x: cfg.anchor.x, y: cfg.anchor.y };
+      this.worldW = cfg.worldW || 1280;
+      this.worldH = cfg.worldH || 720;
+      this.multiNode = !!cfg.multiNode;
       this.defaultRatio = cfg.ratio;
       this.ratio = cfg.ratio;
       this.targetRatio = cfg.ratio;
+      this.midRatioFrac = cfg.midRatioFrac !== undefined ? cfg.midRatioFrac : 0.56; // fraction between 1.0 and ratio for Node B
       this.isInverted = cfg.ratio < 0;
 
       // Adjustable linkage scale bounds (keeps sign consistent with linkage topology)
@@ -87,26 +91,34 @@
 
       this.palletALen = cfg.palletALen || 90;
       this.palletBLen = cfg.palletBLen || 120;
+      this.palletCLen = cfg.palletCLen || 108;
       this.palletRadius = cfg.palletRadius || 9;
       this.nodeCollisionRadiusA = cfg.nodeCollisionRadiusA || 18;
       this.nodeCollisionRadiusB = cfg.nodeCollisionRadiusB || 20;
+      this.nodeCollisionRadiusC = cfg.nodeCollisionRadiusC || 20;
 
       this.baseAngleA = cfg.angleA || 0;
       this.baseAngleB = cfg.angleB || 0;
+      this.baseAngleC = cfg.angleC || 0;
       this.angleA = this.baseAngleA;
       this.angleB = this.baseAngleB;
+      this.angleC = this.baseAngleC;
       this.targetAngleA = this.baseAngleA;
       this.targetAngleB = this.baseAngleB;
+      this.targetAngleC = this.baseAngleC;
       this.coupleAngle = cfg.coupleAngle !== undefined ? cfg.coupleAngle : false;
 
       this.defaultA = { x: cfg.initA.x, y: cfg.initA.y };
       this.nodeA = { x: cfg.initA.x, y: cfg.initA.y };
       this.targetA = { x: cfg.initA.x, y: cfg.initA.y };
       this.nodeB = { x: 0, y: 0 };
+      this.nodeC = { x: 0, y: 0 };
       this.prevA = { x: cfg.initA.x, y: cfg.initA.y };
       this.prevB = { x: 0, y: 0 };
+      this.prevC = { x: 0, y: 0 };
       this.velA = { x: 0, y: 0 };
       this.velB = { x: 0, y: 0 };
+      this.velC = { x: 0, y: 0 };
 
       // Synchronized miniature-blueprint -> giant-wall trace history
       this.traceA = [];
@@ -117,9 +129,10 @@
       // Visual pulses & collision/limit feedback
       this.pulseA = 0;
       this.pulseB = 0;
+      this.pulseC = 0;
       this.ratioPulse = 0;
-      this.limitFlash = 0; // 0..1 when pressing against movement limits (boundsA/boundsB/arm reach)
-      this.lastBump = null; // { which, x, y, nx, ny, life }
+      this.limitFlash = 0;
+      this.lastBump = null;
       this.lastBumpCooldown = 0;
 
       this.syncFromA();
@@ -128,6 +141,17 @@
       this.prevA.y = this.nodeA.y;
       this.prevB.x = this.nodeB.x;
       this.prevB.y = this.nodeB.y;
+      this.prevC.x = this.nodeC.x;
+      this.prevC.y = this.nodeC.y;
+    }
+
+    getMidRatio(r) {
+      const rr = r !== undefined ? r : this.ratio;
+      return 1 + (rr - 1) * this.midRatioFrac;
+    }
+
+    getOutputNode() {
+      return this.multiNode ? this.nodeC : this.nodeB;
     }
 
     _snapTargets() {
@@ -136,6 +160,7 @@
       this.targetRatio = this.ratio;
       this.targetAngleA = this.angleA;
       this.targetAngleB = this.angleB;
+      this.targetAngleC = this.angleC;
     }
 
     reset() {
@@ -145,9 +170,11 @@
       this.nodeA.y = this.defaultA.y;
       this.angleA = this.baseAngleA;
       this.angleB = this.baseAngleB;
+      this.angleC = this.baseAngleC;
       this.velA.x = this.velA.y = 0;
       this.velB.x = this.velB.y = 0;
-      this.pulseA = this.pulseB = this.ratioPulse = this.limitFlash = 0;
+      this.velC.x = this.velC.y = 0;
+      this.pulseA = this.pulseB = this.pulseC = this.ratioPulse = this.limitFlash = 0;
       this.lastBump = null;
       this.clearTrace();
       this.syncFromA();
@@ -156,6 +183,8 @@
       this.prevA.y = this.nodeA.y;
       this.prevB.x = this.nodeB.x;
       this.prevB.y = this.nodeB.y;
+      this.prevC.x = this.nodeC.x;
+      this.prevC.y = this.nodeC.y;
     }
 
     clearTrace() {
@@ -202,8 +231,8 @@
         x = clamp(x, this.boundsA.xMin, this.boundsA.xMax);
         y = clamp(y, this.boundsA.yMin, this.boundsA.yMax);
       }
-      x = clamp(x, 78, 1202);
-      y = clamp(y, 78, 642);
+      x = clamp(x, 78, this.worldW - 78);
+      y = clamp(y, 78, this.worldH - 78);
 
       // Distance from anchor constrained so rigid bars never fold flat or over-extend
       const dx = x - this.anchor.x;
@@ -219,15 +248,15 @@
       x = this.anchor.x + (dx / dist) * clampedDist;
       y = this.anchor.y + (dy / dist) * clampedDist;
 
-      // Also enforce Node B arena & workspace bounds, reflecting back through linkage
+      // Also enforce outer output node workspace bounds, reflecting back through linkage
       let bx = this.anchor.x + (x - this.anchor.x) * ratio;
       let by = this.anchor.y + (y - this.anchor.y) * ratio;
       if (this.boundsB) {
         bx = clamp(bx, this.boundsB.xMin, this.boundsB.xMax);
         by = clamp(by, this.boundsB.yMin, this.boundsB.yMax);
       }
-      bx = clamp(bx, 78, 1202);
-      by = clamp(by, 78, 642);
+      bx = clamp(bx, 78, this.worldW - 78);
+      by = clamp(by, 78, this.worldH - 78);
 
       x = this.anchor.x + (bx - this.anchor.x) / ratio;
       y = this.anchor.y + (by - this.anchor.y) / ratio;
@@ -246,8 +275,15 @@
     }
 
     setNodeB(bx, by) {
-      const ax = this.anchor.x + (bx - this.anchor.x) / this.ratio;
-      const ay = this.anchor.y + (by - this.anchor.y) / this.ratio;
+      const rB = this.multiNode ? this.getMidRatio() : this.ratio;
+      const ax = this.anchor.x + (bx - this.anchor.x) / rB;
+      const ay = this.anchor.y + (by - this.anchor.y) / rB;
+      this.setNodeA(ax, ay);
+    }
+
+    setNodeC(cx, cy) {
+      const ax = this.anchor.x + (cx - this.anchor.x) / this.ratio;
+      const ay = this.anchor.y + (cy - this.anchor.y) / this.ratio;
       this.setNodeA(ax, ay);
     }
 
@@ -262,14 +298,31 @@
     }
 
     setTargetB(bx, by) {
-      const ax = this.anchor.x + (bx - this.anchor.x) / this.targetRatio;
-      const ay = this.anchor.y + (by - this.anchor.y) / this.targetRatio;
+      const rB = this.multiNode ? this.getMidRatio(this.targetRatio) : this.targetRatio;
+      const ax = this.anchor.x + (bx - this.anchor.x) / rB;
+      const ay = this.anchor.y + (by - this.anchor.y) / rB;
+      this.setTargetA(ax, ay);
+    }
+
+    setTargetC(cx, cy) {
+      const ax = this.anchor.x + (cx - this.anchor.x) / this.targetRatio;
+      const ay = this.anchor.y + (cy - this.anchor.y) / this.targetRatio;
       this.setTargetA(ax, ay);
     }
 
     syncFromA() {
-      this.nodeB.x = this.anchor.x + (this.nodeA.x - this.anchor.x) * this.ratio;
-      this.nodeB.y = this.anchor.y + (this.nodeA.y - this.anchor.y) * this.ratio;
+      if (this.multiNode) {
+        const midR = this.getMidRatio();
+        this.nodeB.x = this.anchor.x + (this.nodeA.x - this.anchor.x) * midR;
+        this.nodeB.y = this.anchor.y + (this.nodeA.y - this.anchor.y) * midR;
+        this.nodeC.x = this.anchor.x + (this.nodeA.x - this.anchor.x) * this.ratio;
+        this.nodeC.y = this.anchor.y + (this.nodeA.y - this.anchor.y) * this.ratio;
+      } else {
+        this.nodeB.x = this.anchor.x + (this.nodeA.x - this.anchor.x) * this.ratio;
+        this.nodeB.y = this.anchor.y + (this.nodeA.y - this.anchor.y) * this.ratio;
+        this.nodeC.x = this.nodeB.x;
+        this.nodeC.y = this.nodeB.y;
+      }
     }
 
     tiltActive(which, deltaRad, immediate = false) {
@@ -279,6 +332,8 @@
         if (this.coupleAngle) {
           this.targetAngleB = clamp(this.targetAngleB + deltaRad * (this.ratio < 0 ? -0.6 : 0.6), -maxTilt, maxTilt);
         }
+      } else if (which === 'C') {
+        this.targetAngleC = clamp(this.targetAngleC + deltaRad, -maxTilt, maxTilt);
       } else {
         this.targetAngleB = clamp(this.targetAngleB + deltaRad, -maxTilt, maxTilt);
         if (this.coupleAngle) {
@@ -288,6 +343,7 @@
       if (immediate) {
         this.angleA = this.targetAngleA;
         this.angleB = this.targetAngleB;
+        this.angleC = this.targetAngleC;
       }
     }
 
@@ -304,6 +360,7 @@
       this.ratio += (this.targetRatio - this.ratio) * ratioBlend;
       this.angleA += (this.targetAngleA - this.angleA) * angBlend;
       this.angleB += (this.targetAngleB - this.angleB) * angBlend;
+      this.angleC += (this.targetAngleC - this.angleC) * angBlend;
 
       const candX = this.nodeA.x + (this.targetA.x - this.nodeA.x) * posBlend;
       const candY = this.nodeA.y + (this.targetA.y - this.nodeA.y) * posBlend;
@@ -338,13 +395,14 @@
         if (this.lastBump.life <= 0) this.lastBump = null;
       }
 
-      // Record synchronized movement trace (blueprint stylus A -> giant output B)
+      // Record synchronized movement trace (blueprint stylus A -> giant output node)
+      const outNode = this.getOutputNode();
       const moved = Math.hypot(this.nodeA.x - this.prevA.x, this.nodeA.y - this.prevA.y);
       this.traceTimer += safeDt;
       if (moved > 0.65 && this.traceTimer >= 0.025) {
         this.traceTimer = 0;
         this.traceA.push({ x: this.nodeA.x, y: this.nodeA.y });
-        this.traceB.push({ x: this.nodeB.x, y: this.nodeB.y });
+        this.traceB.push({ x: outNode.x, y: outNode.y });
         if (this.traceA.length > this.maxTracePoints) {
           this.traceA.shift();
           this.traceB.shift();
@@ -356,6 +414,8 @@
       const vyA = (this.nodeA.y - this.prevA.y) / safeDt;
       const vxB = (this.nodeB.x - this.prevB.x) / safeDt;
       const vyB = (this.nodeB.y - this.prevB.y) / safeDt;
+      const vxC = (this.nodeC.x - this.prevC.x) / safeDt;
+      const vyC = (this.nodeC.y - this.prevC.y) / safeDt;
 
       const maxV = 420;
       const cap = (vx, vy) => {
@@ -365,27 +425,34 @@
       };
       const cA = cap(vxA, vyA);
       const cB = cap(vxB, vyB);
+      const cC = cap(vxC, vyC);
       this.velA.x = this.velA.x * 0.45 + cA.x * 0.55;
       this.velA.y = this.velA.y * 0.45 + cA.y * 0.55;
       this.velB.x = this.velB.x * 0.45 + cB.x * 0.55;
       this.velB.y = this.velB.y * 0.45 + cB.y * 0.55;
+      this.velC.x = this.velC.x * 0.45 + cC.x * 0.55;
+      this.velC.y = this.velC.y * 0.45 + cC.y * 0.55;
 
       this.prevA.x = this.nodeA.x;
       this.prevA.y = this.nodeA.y;
       this.prevB.x = this.nodeB.x;
       this.prevB.y = this.nodeB.y;
+      this.prevC.x = this.nodeC.x;
+      this.prevC.y = this.nodeC.y;
 
       this.pulseA = Math.max(0, this.pulseA - safeDt * 3.0);
       this.pulseB = Math.max(0, this.pulseB - safeDt * 3.0);
+      this.pulseC = Math.max(0, this.pulseC - safeDt * 3.0);
       this.ratioPulse = Math.max(0, this.ratioPulse - safeDt * 2.5);
 
       return bumpEvent;
     }
 
-    /* Resolve real collision of linked nodes A & B against giant walls / closed gates */
+    /* Resolve real collision of linked nodes A, B (and C in multiNode mode) against giant walls / closed gates */
     resolveWallCollisions(colliders) {
       let strongest = null;
       const invRatio = 1 / this.ratio;
+      const invMid = 1 / (this.multiNode ? this.getMidRatio() : this.ratio);
 
       for (let iter = 0; iter < 2; iter++) {
         // Test Node A (blueprint stylus hub)
@@ -403,22 +470,37 @@
           }
         }
 
-        // Test Node B (giant output pallet) — transmits mechanical stop back to Node A through ratio!
+        // Test Node B (intermediate relay or giant output pallet)
         for (let i = 0; i < colliders.length; i++) {
           const wall = colliders[i];
           const hit = circleVsOBB(this.nodeB.x, this.nodeB.y, this.nodeCollisionRadiusB, wall);
           if (hit) {
-            this.nodeA.x += hit.nx * hit.pen * invRatio;
-            this.nodeA.y += hit.ny * hit.pen * invRatio;
+            this.nodeA.x += hit.nx * hit.pen * invMid;
+            this.nodeA.y += hit.ny * hit.pen * invMid;
             this.syncFromA();
             if (!strongest || hit.pen > strongest.pen) {
               strongest = { which: 'B', x: hit.hitX, y: hit.hitY, nx: hit.nx, ny: hit.ny, pen: hit.pen };
             }
           }
         }
+
+        // Test Node C (grand output stylus in multi-node pantograph!)
+        if (this.multiNode) {
+          for (let i = 0; i < colliders.length; i++) {
+            const wall = colliders[i];
+            const hit = circleVsOBB(this.nodeC.x, this.nodeC.y, this.nodeCollisionRadiusC, wall);
+            if (hit) {
+              this.nodeA.x += hit.nx * hit.pen * invRatio;
+              this.nodeA.y += hit.ny * hit.pen * invRatio;
+              this.syncFromA();
+              if (!strongest || hit.pen > strongest.pen) {
+                strongest = { which: 'C', x: hit.hitX, y: hit.hitY, nx: hit.nx, ny: hit.ny, pen: hit.pen };
+              }
+            }
+          }
+        }
       }
 
-      // Only report perceptible bumps (ignore tiny grazing contact)
       if (strongest && strongest.pen > 0.65) {
         return strongest;
       }
@@ -431,9 +513,9 @@
     }
 
     getPalletSegment(which) {
-      const node = which === 'A' ? this.nodeA : this.nodeB;
-      const len = which === 'A' ? this.palletALen : this.palletBLen;
-      const ang = which === 'A' ? this.angleA : this.angleB;
+      const node = which === 'A' ? this.nodeA : which === 'C' ? this.nodeC : this.nodeB;
+      const len = which === 'A' ? this.palletALen : which === 'C' ? this.palletCLen : this.palletBLen;
+      const ang = which === 'A' ? this.angleA : which === 'C' ? this.angleC : this.angleB;
       const half = len * 0.5;
       const dx = Math.cos(ang) * half;
       const dy = Math.sin(ang) * half;
@@ -447,57 +529,84 @@
         angle: ang,
         len,
         r: this.palletRadius,
-        vel: which === 'A' ? this.velA : this.velB,
+        vel: which === 'A' ? this.velA : which === 'C' ? this.velC : this.velB,
       };
     }
 
-    /* Solves exact rigid-length 4-bar linkage with sliding ratio collars & ruler tick specs */
+    /* Solves exact rigid-length 4-bar (or double-stage 3-node!) linkage with sliding ratio collars */
     getLinkageJoints() {
       const O = this.anchor;
       const A = this.nodeA;
-      const B = this.nodeB;
+      const out = this.getOutputNode();
 
       if (this.ratio > 0) {
         const s = 1 / this.ratio;
-        const vx = B.x - O.x;
-        const vy = B.y - O.y;
+        const vx = out.x - O.x;
+        const vy = out.y - O.y;
         const d = Math.hypot(vx, vy) || 1;
         const L = Math.max(this.armLength, d * 0.54);
         const h = Math.sqrt(Math.max(0, L * L - (d * 0.5) * (d * 0.5)));
         const nx = (-vy / d) * this.bendSign;
         const ny = (vx / d) * this.bendSign;
-        const C = {
+        const C_elbow = {
           x: O.x + vx * 0.5 + nx * h,
           y: O.y + vy * 0.5 + ny * h,
         };
         const D = {
-          x: O.x + s * (C.x - O.x),
-          y: O.y + s * (C.y - O.y),
+          x: O.x + s * (C_elbow.x - O.x),
+          y: O.y + s * (C_elbow.y - O.y),
         };
         const E = {
-          x: C.x + s * (B.x - C.x),
-          y: C.y + s * (B.y - C.y),
+          x: C_elbow.x + s * (out.x - C_elbow.x),
+          y: C_elbow.y + s * (out.y - C_elbow.y),
         };
+
+        const bars = [
+          { p1: O, p2: C_elbow, width: 12, role: 'primary', hasRuler: true },
+          { p1: C_elbow, p2: out, width: 12, role: 'primary', hasRuler: true },
+          { p1: D, p2: A, width: 9, role: 'secondary', hasRuler: false },
+          { p1: A, p2: E, width: 9, role: 'secondary', hasRuler: false },
+        ];
+        const collars = [
+          { pt: D, barStart: O, barEnd: C_elbow, label: `1:${this.ratio.toFixed(1)}` },
+          { pt: E, barStart: C_elbow, barEnd: out, label: '' },
+        ];
+        const pivots = [
+          { pt: O, kind: 'anchor' },
+          { pt: C_elbow, kind: 'elbow' },
+          { pt: D, kind: 'collar' },
+          { pt: E, kind: 'collar' },
+        ];
+
+        // Multi-node cascading intermediate stage for Node B (Relay) between A and C!
+        if (this.multiNode) {
+          const sMid = this.getMidRatio() / this.ratio;
+          const Dm = {
+            x: O.x + sMid * (C_elbow.x - O.x),
+            y: O.y + sMid * (C_elbow.y - O.y),
+          };
+          const Em = {
+            x: C_elbow.x + sMid * (out.x - C_elbow.x),
+            y: C_elbow.y + sMid * (out.y - C_elbow.y),
+          };
+          bars.push(
+            { p1: Dm, p2: this.nodeB, width: 9, role: 'relay', hasRuler: false },
+            { p1: this.nodeB, p2: Em, width: 9, role: 'relay', hasRuler: false }
+          );
+          collars.push(
+            { pt: Dm, barStart: O, barEnd: C_elbow, label: '' },
+            { pt: Em, barStart: C_elbow, barEnd: out, label: '' }
+          );
+          pivots.push({ pt: Dm, kind: 'collar' }, { pt: Em, kind: 'collar' });
+        }
+
         return {
-          mode: 'parallel',
+          mode: this.multiNode ? 'multi' : 'parallel',
           ratio: this.ratio,
           slideFrac: s,
-          bars: [
-            { p1: O, p2: C, width: 12, role: 'primary', hasRuler: true },
-            { p1: C, p2: B, width: 12, role: 'primary', hasRuler: true },
-            { p1: D, p2: A, width: 9, role: 'secondary', hasRuler: false },
-            { p1: A, p2: E, width: 9, role: 'secondary', hasRuler: false },
-          ],
-          collars: [
-            { pt: D, barStart: O, barEnd: C, label: `1:${this.ratio.toFixed(1)}` },
-            { pt: E, barStart: C, barEnd: B, label: '' },
-          ],
-          pivots: [
-            { pt: O, kind: 'anchor' },
-            { pt: C, kind: 'elbow' },
-            { pt: D, kind: 'collar' },
-            { pt: E, kind: 'collar' },
-          ],
+          bars,
+          collars,
+          pivots,
         };
       } else {
         const absR = Math.abs(this.ratio);
@@ -541,12 +650,19 @@
     }
 
     hitTestNode(x, y, radius = 38) {
-      const dA = Math.hypot(x - this.nodeA.x, y - this.nodeA.y);
-      const dB = Math.hypot(x - this.nodeB.x, y - this.nodeB.y);
-      if (dA <= radius && dA <= dB) return 'A';
-      if (dB <= radius) return 'B';
+      const candidates = [
+        { k: 'A', d: Math.hypot(x - this.nodeA.x, y - this.nodeA.y) },
+        { k: 'B', d: Math.hypot(x - this.nodeB.x, y - this.nodeB.y) },
+      ];
+      if (this.multiNode) {
+        candidates.push({ k: 'C', d: Math.hypot(x - this.nodeC.x, y - this.nodeC.y) });
+      }
+      candidates.sort((a, b) => a.d - b.d);
+      if (candidates[0].d <= radius) return candidates[0].k;
+
       if (this._distToSegment(x, y, this.getPalletSegment('A')) <= 22) return 'A';
       if (this._distToSegment(x, y, this.getPalletSegment('B')) <= 22) return 'B';
+      if (this.multiNode && this._distToSegment(x, y, this.getPalletSegment('C')) <= 22) return 'C';
       return null;
     }
 
@@ -563,6 +679,10 @@
     cloneSnapshot() {
       const clone = new EscapementPantograph({
         anchor: this.anchor,
+        worldW: this.worldW,
+        worldH: this.worldH,
+        multiNode: this.multiNode,
+        midRatioFrac: this.midRatioFrac,
         ratio: this.ratio,
         minRatioMag: this.minRatioMag,
         maxRatioMag: this.maxRatioMag,
@@ -574,11 +694,14 @@
         boundsB: this.boundsB,
         palletALen: this.palletALen,
         palletBLen: this.palletBLen,
+        palletCLen: this.palletCLen,
         palletRadius: this.palletRadius,
         nodeCollisionRadiusA: this.nodeCollisionRadiusA,
         nodeCollisionRadiusB: this.nodeCollisionRadiusB,
+        nodeCollisionRadiusC: this.nodeCollisionRadiusC,
         angleA: this.angleA,
         angleB: this.angleB,
+        angleC: this.angleC,
         initA: { x: this.nodeA.x, y: this.nodeA.y },
       });
       clone.targetA = { x: this.nodeA.x, y: this.nodeA.y };

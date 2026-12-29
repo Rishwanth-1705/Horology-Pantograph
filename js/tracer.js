@@ -272,9 +272,99 @@
     }
   }
 
-  const api = { BlueprintTracer };
+  /* Sequential multi-shape blueprint wrapper for advanced calibers (e.g., Level 2!) */
+  class MultiBlueprintTracer {
+    constructor(shapesCfg, anchor, targetRatio) {
+      this.shapes = shapesCfg.map((cfg) => new BlueprintTracer(cfg, anchor, targetRatio));
+      this.stageIndex = 0;
+      this.completed = false;
+      this._syncActive();
+    }
+
+    _syncActive() {
+      const active = this.shapes[this.stageIndex] || this.shapes[this.shapes.length - 1];
+      this.active = active;
+      this.name = `${active.name} (${this.stageIndex + 1}/${this.shapes.length})`;
+      this.closed = active.closed;
+      this.tolerance = active.tolerance;
+      this.miniVerts = active.miniVerts;
+      this.wallVerts = active.wallVerts;
+      this.wallCenter = active.wallCenter;
+      this.miniCenter = active.miniCenter;
+      this.edges = active.edges;
+      this.checkpoints = active.checkpoints;
+      this.cornerStates = active.cornerStates;
+      this.strokeSegments = active.strokeSegments;
+      this.strokeMiniSegments = active.strokeMiniSegments;
+      this.feedbackState = active.feedbackState;
+      this.coverage = this.getOverallCoverage();
+      this.accuracy = this.getOverallAccuracy();
+    }
+
+    getOverallCoverage() {
+      if (!this.shapes.length) return 0;
+      let sum = 0;
+      for (const s of this.shapes) sum += s.coverage;
+      return sum / this.shapes.length;
+    }
+
+    getOverallAccuracy() {
+      let on = 0;
+      let tot = 0;
+      for (const s of this.shapes) {
+        on += s.onTargetSamples;
+        tot += s.totalSamples;
+      }
+      return tot > 0 ? Math.round((on / tot) * 100) : 100;
+    }
+
+    reset() {
+      this.stageIndex = 0;
+      this.completed = false;
+      for (const s of this.shapes) s.reset();
+      this._syncActive();
+    }
+
+    sample(nodeA, nodeB, isMoving, nowTime) {
+      if (this.completed) return { newlyLit: 0, edgeCompleted: false, completedNow: false, state: 'perfect' };
+      const res = this.active.sample(nodeA, nodeB, isMoving, nowTime);
+      let stageAdvanced = false;
+      let completedNow = false;
+      if (res.completedNow) {
+        if (this.stageIndex < this.shapes.length - 1) {
+          this.stageIndex++;
+          stageAdvanced = true;
+          this.shapes[this.stageIndex].lastSamplePos = { ax: nodeA.x, ay: nodeA.y, bx: nodeB.x, by: nodeB.y };
+        } else {
+          this.completed = true;
+          completedNow = true;
+        }
+      }
+      this._syncActive();
+      return {
+        ...res,
+        stageAdvanced,
+        completedNow,
+        coveragePct: Math.round(this.coverage * 100),
+      };
+    }
+
+    getNextCornerIndex() {
+      return this.active.getNextCornerIndex();
+    }
+
+    getStars(bonusPins = 0) {
+      if (!this.completed) return 0;
+      if (this.accuracy >= 86 || bonusPins >= 2) return 3;
+      if (this.accuracy >= 68 || bonusPins >= 1) return 2;
+      return 1;
+    }
+  }
+
+  const api = { BlueprintTracer, MultiBlueprintTracer };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }
   global.BlueprintTracer = BlueprintTracer;
+  global.MultiBlueprintTracer = MultiBlueprintTracer;
 })(typeof window !== 'undefined' ? window : globalThis);

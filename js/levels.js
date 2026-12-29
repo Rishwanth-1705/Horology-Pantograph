@@ -93,92 +93,132 @@
     },
 
     /* =====================================================================
-       LEVEL II — CROWN WHEEL
-       Introduces a powered giant rotating gear that catches and carries
-       the Balance Sphere upward; position Node B & tilt Q/E to bank it
-       cleanly over the tall central watch wall into the upper jewel socket.
+       LEVEL II — FLOODED CROWN (Larger 1560×880 Grand Interior!)
+       Introduces the 3-NODE MULTI-LINKAGE PANTOGRAPH (A → Relay B → Output C),
+       two sequential ADVANCED BLUEPRINT SHAPES (Chrono Hexagon → Maltese Star),
+       and RISING WATER that surges and submerges lower control levers every 10s!
        ===================================================================== */
     {
       id: 2,
       roman: 'II',
-      title: 'CROWN WHEEL',
-      caliber: 'CAL. II · CROWN WHEEL',
-      objective: 'Trace the Crown Diamond outline on the blueprint using Control Node A to complete Caliber II.',
-      launch: { x: 200, y: 145, vx: 190, vy: 10 },
-      ballRadius: 15,
-      goal: { x: 1015, y: 375, r: 36 },
+      title: 'FLOODED CROWN',
+      caliber: 'CAL. II · FLOODED CROWN',
+      worldSize: { w: 1560, h: 880 },
+      objective: 'Trace BOTH blueprints with the 3-node pantograph before rising water floods the chamber. Pull lower levers every 10s to drain!',
+      launch: { x: 185, y: 145, vx: 215, vy: 10 },
+      ballRadius: 16,
+      goal: { x: 1320, y: 315, r: 40 },
       blueprintPad: {
-        x: 310, y: 190, w: 240, h: 195,
-        title: 'MINI BLUEPRINT · CAL. II',
-        sub: 'TRACE DIAMOND 1→4 (SCALE [ / ])',
-        targetA: { x: 425, y: 218 },
+        x: 270, y: 195, w: 380, h: 245,
+        title: 'GRAND BLUEPRINT · 2 SHAPES',
+        sub: '3-NODE MULTI-LINKAGE (A→B→C)',
+        showGhostTracer: true,
       },
-      blueprintShape: {
-        name: 'CROWN DIAMOND',
-        closed: true,
-        tolerance: 28,
-        winCoverage: 0.92,
-        miniVerts: [
-          { x: 425, y: 218 },
-          { x: 492, y: 274 },
-          { x: 425, y: 330 },
-          { x: 358, y: 274 },
-        ],
-      },
+      blueprintShapes: [
+        {
+          name: 'CHRONO HEXAGON',
+          closed: true,
+          tolerance: 34,
+          winCoverage: 0.90,
+          miniVerts: [
+            { x: 405, y: 245 },
+            { x: 458, y: 276 },
+            { x: 458, y: 338 },
+            { x: 405, y: 369 },
+            { x: 352, y: 338 },
+            { x: 352, y: 276 },
+          ],
+        },
+        {
+          name: 'MALTESE STAR',
+          closed: true,
+          tolerance: 34,
+          winCoverage: 0.90,
+          miniVerts: [
+            { x: 558, y: 244 },
+            { x: 576, y: 282 },
+            { x: 618, y: 304 },
+            { x: 576, y: 326 },
+            { x: 558, y: 366 },
+            { x: 540, y: 326 },
+            { x: 498, y: 304 },
+            { x: 540, y: 282 },
+          ],
+        },
+      ],
       pantograph: {
-        anchor: { x: 300, y: 140 },
-        ratio: 1.5,
-        minRatioMag: 1.15,
-        maxRatioMag: 2.25,
-        armLength: 430,
+        anchor: { x: 245, y: 175 },
+        worldW: 1560,
+        worldH: 880,
+        multiNode: true,
+        midRatioFrac: 0.52,
+        ratio: 1.92,
+        minRatioMag: 1.4,
+        maxRatioMag: 2.35,
+        armLength: 620,
         bendSign: -1,
         minA: 90,
-        maxA: 340,
-        boundsA: { xMin: 240, xMax: 610, yMin: 185, yMax: 520 },
-        boundsB: { xMin: 300, xMax: 980, yMin: 150, yMax: 590 },
-        palletALen: 96,
-        palletBLen: 130,
+        maxA: 460,
+        boundsA: { xMin: 282, xMax: 636, yMin: 215, yMax: 425 },
+        boundsB: { xMin: 340, xMax: 1420, yMin: 165, yMax: 790 },
+        palletALen: 84,
+        palletBLen: 102,
+        palletCLen: 118,
         palletRadius: 9,
-        angleA: 0.36,
-        angleB: 0.16,
+        angleA: 0.25,
+        angleB: 0.12,
+        angleC: 0.18,
         coupleAngle: false,
-        initA: { x: 540, y: 230 },
+        initA: { x: 308, y: 248 },
       },
+      water: {
+        enabled: true,
+        startY: 848,
+        surgeInterval: 10.0,
+        surgeStep: 96,
+        creepRate: 2.4,
+        drainAmount: 98,
+        criticalY: 185,
+      },
+      levers: [
+        { id: 'L1', x: 365, y: 760, r: 22, label: 'LEVER I · DRAIN', drain: 98, active: true, submerged: false, pulled: false },
+        { id: 'L2', x: 785, y: 670, r: 22, label: 'LEVER II · DRAIN', drain: 102, active: true, submerged: false, pulled: false },
+        { id: 'L3', x: 1190, y: 580, r: 22, label: 'LEVER III · DRAIN', drain: 108, active: true, submerged: false, pulled: false },
+      ],
       walls: [
-        { x: 165, y: 205, w: 155, h: 24, angle: 0.18, label: 'CHUTE II' },
-        // Funnel backstop beneath powered crown wheel
-        { x: 185, y: 505, w: 180, h: 30, angle: 0.36, label: 'SKIRT A' },
-        // Tall central giant pillar with generous arc clearance above
-        { x: 690, y: 535, w: 92, h: 230, angle: 0, label: 'PILLAR II' },
+        { x: 155, y: 205, w: 160, h: 26, angle: 0.18, label: 'CHUTE II' },
+        // Lower cathedral piers framing the flooded drain basin
+        { x: 195, y: 755, w: 140, h: 170, angle: 0, label: 'PIER W' },
+        { x: 1390, y: 695, w: 165, h: 240, angle: 0, label: 'VAULT E' },
+        // Tall grand divider far right keeping engraving chamber spacious & clear
+        { x: 1140, y: 235, w: 58, h: 225, angle: 0, label: 'CATHEDRAL II' },
         // Upper right jewel shelf
-        { x: 1045, y: 455, w: 235, h: 30, angle: -0.14, label: 'CROWN SEAT' },
-        // Ceiling deflector wall
-        { x: 865, y: 95, w: 320, h: 28, angle: 0.08, label: 'BEZEL CAP' },
-        // Catch rail beneath upper right
-        { x: 965, y: 605, w: 340, h: 30, angle: 0, label: 'BASEPLATE' },
+        { x: 1345, y: 405, w: 255, h: 32, angle: -0.1, label: 'CROWN SEAT' },
+        // Lower submerged foundation slab
+        { x: 785, y: 832, w: 960, h: 34, angle: 0, label: 'SUMP PLATE' },
       ],
       gears: [
-        // Clockwise Crown Wheel catches sphere on top & launches it cleanly right over Pillar II!
-        { x: 380, y: 515, r: 96, teeth: 22, omega: 2.65, grip: 0.55, launchBoost: 540, color: 'brass', spokes: 6 },
-        // Smaller meshing pinion spinning counter-clockwise
-        { x: 512, y: 558, r: 44, teeth: 10, omega: -4.8, grip: 0.35, launchBoost: 340, color: 'steel', spokes: 4 },
+        { x: 520, y: 745, r: 88, teeth: 22, omega: 1.85, grip: 0.45, launchBoost: 420, color: 'brass', spokes: 6 },
+        { x: 1010, y: 710, r: 96, teeth: 24, omega: -1.4, grip: 0.42, launchBoost: 380, color: 'steel', spokes: 6 },
+        { x: 1210, y: 230, r: 62, teeth: 16, omega: 2.3, grip: 0.3, launchBoost: 240, color: 'brass', spokes: 5 },
       ],
       decorGears: [
-        { x: 1040, y: 495, r: 125, teeth: 30, omega: 0.18, alpha: 0.14, color: 'steel' },
-        { x: 760, y: 185, r: 90, teeth: 22, omega: -0.12, alpha: 0.12, color: 'brass' },
-        { x: 255, y: 360, r: 110, teeth: 26, omega: 0.08, alpha: 0.1, color: 'steel' },
+        { x: 790, y: 420, r: 220, teeth: 42, omega: 0.08, alpha: 0.11, color: 'steel' },
+        { x: 1265, y: 505, r: 140, teeth: 30, omega: -0.14, alpha: 0.14, color: 'brass' },
+        { x: 265, y: 520, r: 128, teeth: 28, omega: 0.12, alpha: 0.12, color: 'steel' },
+        { x: 1020, y: 210, r: 98, teeth: 22, omega: -0.18, alpha: 0.12, color: 'brass' },
       ],
       blueprints: [
-        { x: 195, y: 325, w: 190, h: 115, rot: 0.04, title: 'FIG. II — CROWN TRAIN', sub: 'ω = -1.65 RAD/S · 22T' },
-        { x: 955, y: 465, w: 220, h: 120, rot: -0.03, title: 'ELEVATION DEFLECTOR', sub: 'TILT PALLET: Q / E' },
+        { x: 1185, y: 120, w: 230, h: 92, rot: 0.02, title: 'FIG. II — FLOODED CROWN', sub: '1560×880 · 3-NODE LINKAGE' },
+        { x: 195, y: 560, w: 210, h: 105, rot: -0.04, title: 'BALLAST SURGE CYCLE', sub: 'SURGE: EVERY 10.0s' },
       ],
       springs: [],
       detents: [],
       gates: [],
       pins: [
-        { x: 350, y: 345, r: 11 },
-        { x: 560, y: 275, r: 11 },
-        { x: 870, y: 215, r: 11 },
+        { x: 560, y: 315, r: 12 },
+        { x: 860, y: 295, r: 12 },
+        { x: 1190, y: 440, r: 12 },
       ],
     },
 

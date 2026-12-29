@@ -329,12 +329,14 @@
       ball.y += ball.vy * subDt;
       ball.angle += ball.spin * subDt;
 
-      // Arena bezel outer walls (subtle safety frame)
+      // Arena bezel outer walls (subtle safety frame respecting per-level worldSize)
+      const wW = state.worldW || WORLD_W;
+      const wH = state.worldH || WORLD_H;
       if (ball.x - ball.r < 48) {
         ball.x = 48 + ball.r;
         ball.vx = Math.abs(ball.vx) * 0.58;
-      } else if (ball.x + ball.r > WORLD_W - 48) {
-        ball.x = WORLD_W - 48 - ball.r;
+      } else if (ball.x + ball.r > wW - 48) {
+        ball.x = wW - 48 - ball.r;
         ball.vx = -Math.abs(ball.vx) * 0.58;
       }
       if (ball.y - ball.r < 48) {
@@ -355,7 +357,7 @@
         }
       }
 
-      // Pantograph pallet blades (Node A & Node B)
+      // Pantograph pallet blades (Node A, Node B, and Node C on multi-node levels)
       const segA = state.pantograph.getPalletSegment('A');
       const segB = state.pantograph.getPalletSegment('B');
       if (collideCircleCapsule(ball, segA, 0.78, events, 'A')) {
@@ -363,6 +365,12 @@
       }
       if (collideCircleCapsule(ball, segB, 0.82, events, 'B')) {
         state.pantograph.pulseB = 1;
+      }
+      if (state.pantograph.multiNode) {
+        const segC = state.pantograph.getPalletSegment('C');
+        if (collideCircleCapsule(ball, segC, 0.82, events, 'C')) {
+          state.pantograph.pulseC = 1;
+        }
       }
 
       // Interactive gears
@@ -425,8 +433,8 @@
       }
 
       // Out-of-bounds bottom chute
-      if (ball.y > WORLD_H + 30) {
-        events.push({ type: 'out', x: ball.x, y: WORLD_H });
+      if (ball.y > wH + 30) {
+        events.push({ type: 'out', x: ball.x, y: wH });
         break;
       }
     }

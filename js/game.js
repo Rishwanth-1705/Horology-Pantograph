@@ -64,6 +64,8 @@
       this.elCaliber = document.getElementById('levelCaliber');
       this.elObjective = document.getElementById('objectiveText');
       this.elLevelStrip = document.getElementById('levelStrip');
+      this.elWaterPill = document.getElementById('waterPill');
+      this.elWaterVal = document.getElementById('hudWater');
       this.elTrace = document.getElementById('hudTrace');
       this.elAcc = document.getElementById('hudAcc');
       this.elPins = document.getElementById('hudPins');
@@ -76,6 +78,8 @@
       this.elMuteIcon = document.getElementById('muteIcon');
       this.elNodeA = document.getElementById('btnNodeA');
       this.elNodeB = document.getElementById('btnNodeB');
+      this.elNodeC = document.getElementById('btnNodeC');
+      this.elLabelNodeB = document.getElementById('labelNodeB');
       this.elAction = document.getElementById('btnAction');
       this.elActionLabel = document.getElementById('btnActionLabel');
       this.elGuide = document.getElementById('btnGuide');
@@ -120,19 +124,33 @@
       this.levelIndex = clamped;
       const lvl = this.levels[clamped];
 
+      let worldW = lvl.worldSize ? lvl.worldSize.w : 1280;
+      let worldH = lvl.worldSize ? lvl.worldSize.h : 720;
+      this.renderer.setWorldSize(worldW, worldH);
+
       let pantograph;
       if (keepPantograph && !changingLevel && this.state) {
         pantograph = this.state.pantograph;
         pantograph.pulseA = 0;
         pantograph.pulseB = 0;
+        pantograph.pulseC = 0;
       } else {
-        pantograph = new EscapementPantograph(lvl.pantograph);
+        pantograph = new EscapementPantograph({ ...lvl.pantograph, worldW, worldH });
         this.attempts = 0;
         this.ui.hasInteracted = false;
+        this.ui.activeNode = 'A';
       }
+
+      const tracer = lvl.blueprintShapes
+        ? new MultiBlueprintTracer(lvl.blueprintShapes, lvl.pantograph.anchor, lvl.pantograph.ratio)
+        : lvl.blueprintShape
+          ? new BlueprintTracer(lvl.blueprintShape, lvl.pantograph.anchor, lvl.pantograph.ratio)
+          : null;
 
       this.state = {
         level: lvl,
+        worldW,
+        worldH,
         launch: { ...lvl.launch },
         ball: {
           x: lvl.launch.x,
@@ -158,13 +176,28 @@
         blueprints: lvl.blueprints.map((b) => ({ ...b })),
         springs: lvl.springs.map((s) => ({ ...s, bounceAnim: 0 })),
         detents: lvl.detents.map((d) => ({ ...d, triggered: false, pressAnim: 0, pulse: 0 })),
+        levers: (lvl.levers || []).map((lv) => ({ ...lv, active: true, submerged: false, pulled: false })),
+        water: lvl.water && lvl.water.enabled
+          ? {
+              enabled: true,
+              currentY: lvl.water.startY,
+              targetY: lvl.water.startY,
+              startY: lvl.water.startY,
+              surgeInterval: lvl.water.surgeInterval || 10.0,
+              nextSurgeIn: lvl.water.surgeInterval || 10.0,
+              surgeStep: lvl.water.surgeStep || 92,
+              creepRate: lvl.water.creepRate || 2.2,
+              criticalY: lvl.water.criticalY || 180,
+              surgeCount: 0,
+              surgeFlash: 0,
+              flooded: false,
+            }
+          : null,
         pins: lvl.pins.map((p) => ({ ...p, collected: false })),
         pinsCollected: 0,
         goal: { ...lvl.goal },
         pantograph,
-        tracer: lvl.blueprintShape
-          ? new BlueprintTracer(lvl.blueprintShape, lvl.pantograph.anchor, lvl.pantograph.ratio)
-          : null,
+        tracer,
         flightTime: 0,
       };
 
@@ -206,7 +239,11 @@
     launchOrPulse() {
       this.audio.unlock();
       if (this.ui.winShown) {
-        this.nextLevel();
+        if (this.state.water && this.state.water.flooded) {
+          this.loadLevel(this.levelIndex, false);
+        } else {
+          this.nextLevel();
+        }
         return;
       }
       if (!this.state.ball.launched) {
@@ -286,11 +323,27 @@
         this.elScaleVal.textContent = `${Math.abs(p.targetRatio).toFixed(2)}×`;
       }
 
-      const ang = this.ui.activeNode === 'A' ? p.targetAngleA : p.targetAngleB;
+      const ang = this.ui.activeNode === 'A' ? p.targetAngleA : this.ui.activeNode === 'C' ? p.targetAngleC : p.targetAngleB;
       this.elTilt.textContent = `${Math.round((ang * 180) / Math.PI)}°`;
 
       this.elNodeA.classList.toggle('active', this.ui.activeNode === 'A');
       this.elNodeB.classList.toggle('active', this.ui.activeNode === 'B');
+      if (this.elNodeC) {
+        this.elNodeC.classList.toggle('hidden', !p.multiNode);
+        this.elNodeC.classList.toggle('active', this.ui.activeNode === 'C');
+      }
+      if (this.elLabelNodeB) {
+        this.elLabelNodeB.textContent = p.multiNode ? 'B · RELAY' : 'B · EXIT';
+      }
+      if (this.elWaterPill) {
+        const w = this.state.water;
+        this.elWaterPill.classList.toggle('hidden', !w || !w.enabled);
+        if (w && w.enabled) {
+          const secs = Math.max(0, Math.ceil(w.nextSurgeIn));
+          this.elWaterVal.textContent = `${secs}s`;
+          this.elWaterPill.classList.toggle('water-warn', secs <= 3);
+        }
+      }
       this.elGuide.classList.toggle('toggle-on', this.ui.showGuide);
       this.elActionLabel.textContent = this.state.ball.launched ? 'PULSE' : 'RELEASE';
 
@@ -318,6 +371,7 @@
       });
       this.elNodeA.addEventListener('click', () => this.setActiveNode('A'));
       this.elNodeB.addEventListener('click', () => this.setActiveNode('B'));
+      if (this.elNodeC) this.elNodeC.addEventListener('click', () => this.setActiveNode('C'));
       document.getElementById('btnTiltCCW').addEventListener('click', () => this.tiltActive(-0.08));
       document.getElementById('btnTiltCW').addEventListener('click', () => this.tiltActive(0.08));
       document.getElementById('btnScaleDown').addEventListener('click', () => this.adjustScale(-0.08));
@@ -342,6 +396,15 @@
       this.canvas.addEventListener('pointerdown', (e) => {
         this.audio.unlock();
         const pt = this.renderer.screenToWorld(e.clientX, e.clientY);
+        // Check clicking any dry lower control lever first!
+        if (this.state.levers) {
+          for (const lv of this.state.levers) {
+            if (!lv.submerged && !lv.pulled && Math.hypot(pt.x - lv.x, pt.y - lv.y) <= lv.r + 14) {
+              this._pullLever(lv);
+              return;
+            }
+          }
+        }
         const hit = this.state.pantograph.hitTestNode(pt.x, pt.y, 38);
         if (hit) {
           this.ui.draggingNode = hit;
@@ -361,6 +424,8 @@
         if (this.ui.draggingNode) {
           if (this.ui.draggingNode === 'A') {
             this.state.pantograph.setTargetA(pt.x, pt.y);
+          } else if (this.ui.draggingNode === 'C') {
+            this.state.pantograph.setTargetC(pt.x, pt.y);
           } else {
             this.state.pantograph.setTargetB(pt.x, pt.y);
           }
@@ -409,7 +474,13 @@
         if (k === ' ' || k === 'enter') {
           this.launchOrPulse();
         } else if (k === 'tab') {
-          this.setActiveNode(this.ui.activeNode === 'A' ? 'B' : 'A');
+          if (this.state.pantograph.multiNode) {
+            const order = ['A', 'B', 'C'];
+            const next = order[(order.indexOf(this.ui.activeNode) + 1) % order.length];
+            this.setActiveNode(next);
+          } else {
+            this.setActiveNode(this.ui.activeNode === 'A' ? 'B' : 'A');
+          }
           this.audio.playRatchet(5);
         } else if (k === 'r') {
           if (e.shiftKey) this.resetLayout();
@@ -449,9 +520,14 @@
         const p = this.state.pantograph;
         if (this.ui.activeNode === 'A') {
           p.setTargetA(p.targetA.x + mx, p.targetA.y + my);
+        } else if (this.ui.activeNode === 'C') {
+          const tcX = p.anchor.x + (p.targetA.x - p.anchor.x) * p.targetRatio;
+          const tcY = p.anchor.y + (p.targetA.y - p.anchor.y) * p.targetRatio;
+          p.setTargetC(tcX + mx, tcY + my);
         } else {
-          const tbX = p.anchor.x + (p.targetA.x - p.anchor.x) * p.targetRatio;
-          const tbY = p.anchor.y + (p.targetA.y - p.anchor.y) * p.targetRatio;
+          const midR = p.multiNode ? p.getMidRatio(p.targetRatio) : p.targetRatio;
+          const tbX = p.anchor.x + (p.targetA.x - p.anchor.x) * midR;
+          const tbY = p.anchor.y + (p.targetA.y - p.anchor.y) * midR;
           p.setTargetB(tbX + mx, tbY + my);
         }
         this.ui.hasInteracted = true;
@@ -625,6 +701,84 @@
       }
     }
 
+    _pullLever(lv) {
+      if (!lv || lv.submerged || lv.pulled) return;
+      lv.pulled = true;
+      this.audio.playDetentUnlock();
+      this._spawnSparks(lv.x, lv.y, '#5cf2b8', 18, 175);
+      if (this.state.water && this.state.water.enabled) {
+        this.state.water.targetY = Math.min(this.state.water.startY, this.state.water.targetY + (lv.drain || 96));
+        this.state.water.nextSurgeIn = this.state.water.surgeInterval;
+        this.ui.shake = Math.max(this.ui.shake, 0.25);
+        this.elObjective.textContent = `${lv.label} pulled! Water drained & surge reset to 10s.`;
+        this._syncHUD();
+      }
+    }
+
+    _updateWaterAndLevers(dt) {
+      const w = this.state.water;
+      if (!w || !w.enabled || this.ui.winShown || this.pendingWin || w.flooded) return;
+
+      // Ambient rising creep + dramatic pressurized surge every 10.0 seconds!
+      w.targetY -= w.creepRate * dt;
+      w.nextSurgeIn -= dt;
+      w.surgeFlash = Math.max(0, w.surgeFlash - dt * 2.2);
+
+      if (w.nextSurgeIn <= 0) {
+        w.nextSurgeIn = w.surgeInterval;
+        w.surgeCount++;
+        w.targetY -= w.surgeStep;
+        w.surgeFlash = 1.0;
+        this.ui.shake = Math.max(this.ui.shake, 0.42);
+        this.audio.playSpring();
+      }
+
+      // Smooth damped water level rise / drain
+      w.currentY += (w.targetY - w.currentY) * Math.min(1, dt * 3.2);
+
+      // Update lower control levers (check submersion & pantograph node pull!)
+      const p = this.state.pantograph;
+      for (const lv of this.state.levers || []) {
+        if (!lv.submerged && w.currentY <= lv.y + 8) {
+          lv.submerged = true;
+          lv.active = false;
+          this.audio.playBrassHit(0.6);
+          this._spawnSparks(lv.x, lv.y, '#9eeaff', 14, 120);
+          this.elObjective.textContent = `${lv.label} submerged! Water pressure rising — finish tracing!`;
+        }
+        if (!lv.submerged && !lv.pulled) {
+          const hitR = lv.r + 24;
+          const dA = Math.hypot(p.nodeA.x - lv.x, p.nodeA.y - lv.y);
+          const dB = Math.hypot(p.nodeB.x - lv.x, p.nodeB.y - lv.y);
+          const dC = p.multiNode ? Math.hypot(p.nodeC.x - lv.x, p.nodeC.y - lv.y) : 9999;
+          if (dA <= hitR || dB <= hitR || dC <= hitR) {
+            this._pullLever(lv);
+          }
+        }
+      }
+
+      // Sync HUD countdown pill cleanly
+      if (this.elWaterVal) {
+        const secs = Math.max(0, Math.ceil(w.nextSurgeIn));
+        this.elWaterVal.textContent = `${secs}s`;
+        if (this.elWaterPill) this.elWaterPill.classList.toggle('water-warn', secs <= 3);
+      }
+
+      // Flood failure condition (gentle retry overlay)
+      if (w.currentY <= w.criticalY) {
+        w.flooded = true;
+        this.ui.winShown = true;
+        this.elWinCaliber.textContent = `CALIBER ${this.state.level.roman}`;
+        this.elWinTitle.textContent = 'CHAMBER FLOODED';
+        this.elWinStars.innerHTML = '<span>&#9733;</span><span>&#9733;</span><span>&#9733;</span>';
+        if (this.elWinTrace) this.elWinTrace.textContent = `${Math.round((this.state.tracer?.coverage || 0) * 100)}%`;
+        this.elWinPins.textContent = `${this.state.tracer?.accuracy || 0}%`;
+        this.elWinTime.textContent = `${Math.max(0.1, this.ui.time - (this.levelStartTime || 0)).toFixed(1)}s`;
+        this.elNextLabel.textContent = 'DRAIN & RETRY';
+        this.elWinOverlay.classList.remove('hidden');
+      }
+    }
+
     _loop(now) {
       const dt = Math.min((now - this.lastFrameTime) / 1000, 0.045);
       this.lastFrameTime = now;
@@ -669,13 +823,20 @@
 
       // Interactive blueprint outline tracing & live accuracy detection on giant walls!
       if (this.state.tracer && !this.ui.winShown) {
+        const outNode = p.getOutputNode();
         const isMoving =
           this.ui.draggingNode !== null ||
           Math.hypot(p.velA.x, p.velA.y) > 8 ||
-          Math.hypot(p.velB.x, p.velB.y) > 8;
-        const trRes = this.state.tracer.sample(p.nodeA, p.nodeB, isMoving, this.ui.time);
+          Math.hypot(p.velB.x, p.velB.y) > 8 ||
+          (p.multiNode && Math.hypot(p.velC.x, p.velC.y) > 8);
+        const trRes = this.state.tracer.sample(p.nodeA, outNode, isMoving, this.ui.time);
         this.ui.feedbackState = trRes.state || 'idle';
-        if (trRes.newlyLit > 0) {
+        if (trRes.stageAdvanced) {
+          this.audio.playDetentUnlock();
+          this._spawnSparks(outNode.x, outNode.y, '#5cf2b8', 24, 210);
+          this.ui.shake = Math.max(this.ui.shake, 0.35);
+          this._syncHUD();
+        } else if (trRes.newlyLit > 0) {
           this.audio.playPin(Math.floor(this.state.tracer.coverage * 4));
           for (const hp of trRes.hitPoints || []) {
             this._spawnSparks(hp.x, hp.y, '#5cf2b8', 5, 110);
@@ -692,13 +853,16 @@
           }
           // Subtle off-line spark visual cue
           if (trRes.state === 'off' && Math.random() < 0.16) {
-            this._spawnSparks(p.nodeB.x, p.nodeB.y, '#ff7c8f', 1, 55);
+            this._spawnSparks(outNode.x, outNode.y, '#ff7c8f', 1, 55);
           }
         }
         if (trRes.completedNow) {
           this._startCompletionSequence('trace');
         }
       }
+
+      // Advance rising water & check lower control lever submersion every 10s
+      this._updateWaterAndLevers(dt);
 
       // Advance celebratory completion animation before smoothly revealing Victory Screen
       if (this.pendingWin) {
