@@ -294,9 +294,10 @@
       this._drawBallTrail(ctx, ui.trail);
       this._drawBall(ctx, state.ball);
 
-      // 15b. Rising flood water overlay
+      // 15b. Rising flood water overlay + Brass Sight-Glass depth gauge
       if (state.water && state.water.enabled) {
-        this._drawWater(ctx, state.water, this.worldW, this.worldH, ui.time);
+        this._drawWater(ctx, state.water, state, this.worldW, this.worldH, ui.time);
+        this._drawWaterSightGlass(ctx, state.water, this.worldW, this.worldH, ui.time);
       }
 
       // 16. Brass spark / ruby glint / victory particles
@@ -1451,69 +1452,98 @@
       ctx.restore();
     }
 
-    _drawWater(ctx, water, W, H, time) {
+    _drawWater(ctx, water, state, W, H, time) {
       const yBase = water.currentY;
       if (yBase >= H) return;
 
       ctx.save();
+      // Back parallax wave crest for richer rolling depth
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      for (let x = 0; x <= W; x += 26) {
+        const wy = yBase - 6 + Math.sin(x * 0.012 - time * 1.8) * 6.5 + Math.cos(x * 0.024 + time * 1.1) * 3;
+        ctx.lineTo(x, wy);
+      }
+      ctx.lineTo(W, H);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(20, 128, 168, 0.25)';
+      ctx.fill();
+
+      // Main animated wave surface path
       ctx.beginPath();
       ctx.moveTo(0, H);
       ctx.lineTo(0, yBase);
-      for (let x = 0; x <= W; x += 28) {
-        const wy = yBase + Math.sin(x * 0.016 + time * 2.6) * 5.5 + Math.cos(x * 0.032 - time * 1.9) * 2.8;
+      for (let x = 0; x <= W; x += 24) {
+        const wy = yBase + Math.sin(x * 0.016 + time * 2.6) * 5.8 + Math.cos(x * 0.032 - time * 1.9) * 2.9;
         ctx.lineTo(x, wy);
       }
       ctx.lineTo(W, H);
       ctx.closePath();
 
       const wg = ctx.createLinearGradient(0, yBase, 0, H);
-      wg.addColorStop(0, 'rgba(34, 158, 198, 0.42)');
+      wg.addColorStop(0, 'rgba(42, 168, 210, 0.44)');
       wg.addColorStop(0.22, 'rgba(16, 98, 146, 0.56)');
-      wg.addColorStop(1, 'rgba(6, 42, 72, 0.72)');
+      wg.addColorStop(1, 'rgba(6, 42, 72, 0.75)');
       ctx.fillStyle = wg;
       ctx.fill();
 
       ctx.save();
       ctx.clip();
-      ctx.strokeStyle = 'rgba(160, 236, 255, 0.1)';
+      // Animated caustic light shafts
+      ctx.strokeStyle = 'rgba(170, 240, 255, 0.11)';
       ctx.lineWidth = 22;
       for (let i = -2; i < 12; i++) {
         const rx = i * 165 + Math.sin(time * 0.7 + i) * 35;
         ctx.beginPath();
-        ctx.moveTo(rx, yBase - 10);
+        ctx.moveTo(rx, yBase - 12);
         ctx.lineTo(rx - 95, H + 20);
         ctx.stroke();
       }
-      for (let i = 0; i < 18; i++) {
-        const bx = ((i * 97 + Math.sin(time * 0.8 + i) * 26) % (W - 120)) + 60;
-        const speed = 26 + (i % 4) * 14;
+      // Rising underwater bubbles
+      for (let i = 0; i < 24; i++) {
+        const bx = ((i * 83 + Math.sin(time * 0.9 + i) * 28) % (W - 120)) + 60;
+        const speed = 28 + (i % 4) * 15;
         const span = Math.max(20, H - yBase);
         const by = H - ((time * speed + i * 53) % span);
-        const br = 2 + (i % 3) * 1.6;
+        const br = 1.8 + (i % 3) * 1.6;
         ctx.beginPath();
         ctx.arc(bx, by, br, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(195, 244, 255, 0.45)';
+        ctx.strokeStyle = 'rgba(205, 246, 255, 0.48)';
         ctx.lineWidth = 1.1;
         ctx.stroke();
       }
       ctx.restore();
 
+      // Surface foam crest line
       ctx.beginPath();
-      for (let x = 0; x <= W; x += 22) {
-        const wy = yBase + Math.sin(x * 0.016 + time * 2.6) * 5.5 + Math.cos(x * 0.032 - time * 1.9) * 2.8;
+      for (let x = 0; x <= W; x += 20) {
+        const wy = yBase + Math.sin(x * 0.016 + time * 2.6) * 5.8 + Math.cos(x * 0.032 - time * 1.9) * 2.9;
         if (x === 0) ctx.moveTo(x, wy);
         else ctx.lineTo(x, wy);
       }
-      ctx.strokeStyle = water.surgeFlash > 0.1 ? '#ff9fb0' : '#9eeaff';
-      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = water.surgeFlash > 0.1 ? '#ff9fb0' : '#a8efff';
+      ctx.lineWidth = 3.4;
       ctx.stroke();
 
+      // Surface ripples around levers or pantograph nodes touching the waterline
+      for (const lv of state.levers || []) {
+        if (Math.abs(lv.y - yBase) < 38) {
+          const rw = 24 + Math.sin(time * 6) * 6;
+          ctx.beginPath();
+          ctx.ellipse(lv.x, yBase + 1, rw, 4, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(200, 248, 255, 0.5)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+
+      // Diegetic countdown badge hugging the right waterline
       const secs = Math.max(0, Math.ceil(water.nextSurgeIn));
       const warn = secs <= 3;
-      const bx = W - 210;
-      const by = Math.max(85, yBase - 28);
-      ctx.fillStyle = warn ? 'rgba(68, 16, 28, 0.88)' : 'rgba(8, 24, 38, 0.85)';
-      this._roundRect(ctx, bx, by, 148, 22, 4);
+      const bx = W - 268;
+      const by = Math.max(85, yBase - 29);
+      ctx.fillStyle = warn ? 'rgba(68, 16, 28, 0.9)' : 'rgba(8, 24, 38, 0.88)';
+      this._roundRect(ctx, bx, by, 162, 22, 4);
       ctx.fill();
       ctx.strokeStyle = warn ? '#ff8ca0' : '#74d4f7';
       ctx.lineWidth = 1.3;
@@ -1522,7 +1552,80 @@
       ctx.font = '700 9.5px "IBM Plex Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`WATER SURGE: ${secs}s`, bx + 74, by + 11.5);
+      ctx.fillText(`SURGE IN ${secs}s · ${Math.round(water.percent || 0)}%`, bx + 81, by + 11.5);
+      ctx.restore();
+    }
+
+    /* Vertical Brass Sight-Glass Water Level Gauge along the right watch wall */
+    _drawWaterSightGlass(ctx, water, W, H, time) {
+      const gx = W - 88;
+      const gy = 140;
+      const gw = 26;
+      const gh = H - 230;
+      const pct = Math.max(0, Math.min(1, (water.percent || 0) / 100));
+      const secs = Math.max(0, Math.ceil(water.nextSurgeIn));
+      const warn = secs <= 3 || pct >= 0.78;
+
+      ctx.save();
+      // Housing shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      this._roundRect(ctx, gx - 5, gy - 14, gw + 14, gh + 32, 8);
+      ctx.fill();
+
+      // Brass frame
+      const fg = ctx.createLinearGradient(gx, gy, gx + gw, gy);
+      fg.addColorStop(0, '#c89b4e');
+      fg.addColorStop(0.5, '#f4d996');
+      fg.addColorStop(1, '#7a5520');
+      this._roundRect(ctx, gx - 6, gy - 12, gw + 12, gh + 24, 7);
+      ctx.fillStyle = fg;
+      ctx.fill();
+      ctx.strokeStyle = warn && Math.sin(time * 8) > 0 ? '#ff8ca0' : 'rgba(255, 244, 214, 0.6)';
+      ctx.lineWidth = warn ? 2.2 : 1.2;
+      ctx.stroke();
+
+      // Glass interior tube
+      this._roundRect(ctx, gx, gy, gw, gh, 4);
+      ctx.fillStyle = '#091824';
+      ctx.fill();
+
+      // Animated rising water column
+      const fillH = Math.max(4, pct * gh);
+      const fillY = gy + gh - fillH;
+      const lg = ctx.createLinearGradient(gx, fillY, gx, gy + gh);
+      lg.addColorStop(0, warn ? '#ff8ca0' : '#7be8ff');
+      lg.addColorStop(0.18, '#26a6d1');
+      lg.addColorStop(1, '#0d4a70');
+      ctx.save();
+      this._roundRect(ctx, gx + 1, gy + 1, gw - 2, gh - 2, 3);
+      ctx.clip();
+      ctx.fillStyle = lg;
+      ctx.fillRect(gx, fillY, gw, fillH);
+      // Meniscus wave shine
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.fillRect(gx, fillY + Math.sin(time * 4) * 1.5, gw, 2.5);
+      ctx.restore();
+
+      // Tick marks every 20% + red FLOOD line near top
+      for (let i = 1; i < 5; i++) {
+        const ty = gy + gh - (i / 5) * gh;
+        ctx.beginPath();
+        ctx.moveTo(gx, ty);
+        ctx.lineTo(gx + 9, ty);
+        ctx.strokeStyle = i === 4 ? '#ff7c8f' : 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = i === 4 ? 1.8 : 1;
+        ctx.stroke();
+      }
+
+      // Labels
+      ctx.fillStyle = '#ffe59c';
+      ctx.font = '700 8px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('DEPTH', gx + gw * 0.5, gy - 20);
+      ctx.fillStyle = warn ? '#ff9eb0' : '#c6f1ff';
+      ctx.font = '700 10px "IBM Plex Mono", monospace';
+      ctx.fillText(`${Math.round(pct * 100)}%`, gx + gw * 0.5, gy + gh + 26);
+
       ctx.restore();
     }
 
@@ -1596,10 +1699,11 @@
       }
 
       const fb = ui.feedbackState || 'idle';
-      this._drawPalletNode(ctx, p.getPalletSegment('A'), 'A', ui.activeNode === 'A', ui.hoverNode === 'A', p.pulseA, ui.time, fb, false);
-      this._drawPalletNode(ctx, p.getPalletSegment('B'), 'B', ui.activeNode === 'B', ui.hoverNode === 'B', p.pulseB, ui.time, p.multiNode ? 'idle' : fb, p.multiNode);
+      const sub = ui.submergedNodes || {};
+      this._drawPalletNode(ctx, p.getPalletSegment('A'), 'A', ui.activeNode === 'A', ui.hoverNode === 'A', p.pulseA, ui.time, fb, false, !!sub.A);
+      this._drawPalletNode(ctx, p.getPalletSegment('B'), 'B', ui.activeNode === 'B', ui.hoverNode === 'B', p.pulseB, ui.time, p.multiNode ? 'idle' : fb, p.multiNode, !!sub.B);
       if (p.multiNode) {
-        this._drawPalletNode(ctx, p.getPalletSegment('C'), 'C', ui.activeNode === 'C', ui.hoverNode === 'C', p.pulseC, ui.time, fb, false);
+        this._drawPalletNode(ctx, p.getPalletSegment('C'), 'C', ui.activeNode === 'C', ui.hoverNode === 'C', p.pulseC, ui.time, fb, false, !!sub.C);
       }
     }
 
@@ -1803,18 +1907,18 @@
       ctx.restore();
     }
 
-    _drawPalletNode(ctx, seg, which, isActive, isHover, pulse, time, feedbackState = 'idle', isRelay = false) {
+    _drawPalletNode(ctx, seg, which, isActive, isHover, pulse, time, feedbackState = 'idle', isRelay = false, isSubmerged = false) {
       const isA = which === 'A';
       const isC = which === 'C';
       const fbAccent =
         feedbackState === 'perfect' ? '#5cf2b8' : feedbackState === 'off' ? '#ff7c8f' : null;
-      const baseAccent = isA ? '#74d4f7' : isRelay ? '#bfa8ff' : '#f3d796';
-      const baseRgb = isA ? '116, 212, 247' : isRelay ? '191, 168, 255' : '243, 215, 150';
-      const accent = fbAccent && (isActive || isC || (!isA && !isRelay)) ? fbAccent : baseAccent;
+      const baseAccent = isSubmerged ? '#5fa7c9' : isA ? '#74d4f7' : isRelay ? '#bfa8ff' : '#f3d796';
+      const baseRgb = isSubmerged ? '95, 167, 201' : isA ? '116, 212, 247' : isRelay ? '191, 168, 255' : '243, 215, 150';
+      const accent = !isSubmerged && fbAccent && (isActive || isC || (!isA && !isRelay)) ? fbAccent : baseAccent;
       const accentRgb =
-        feedbackState === 'perfect' && (isC || (!isA && !isRelay))
+        !isSubmerged && feedbackState === 'perfect' && (isC || (!isA && !isRelay))
           ? '92, 242, 184'
-          : feedbackState === 'off' && (isC || (!isA && !isRelay))
+          : !isSubmerged && feedbackState === 'off' && (isC || (!isA && !isRelay))
             ? '255, 124, 143'
             : baseRgb;
 
@@ -1890,6 +1994,18 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(which, 0, 0.5);
+
+      if (isSubmerged) {
+        ctx.fillStyle = 'rgba(8, 30, 46, 0.9)';
+        this._roundRect(ctx, -28, 18, 56, 15, 3);
+        ctx.fill();
+        ctx.strokeStyle = '#6ec2e6';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#a8e8ff';
+        ctx.font = '700 7.5px "IBM Plex Mono", monospace';
+        ctx.fillText('LOCKED', 0, 26);
+      }
       ctx.restore();
     }
 

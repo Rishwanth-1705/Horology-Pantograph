@@ -21,6 +21,7 @@
         hasInteracted: false,
         feedbackState: 'idle',
         completionAnim: 0, // 0..1 celebratory animation progress before victory screen opens
+        submergedNodes: { A: false, B: false, C: false },
         time: 0,
         shake: 0,
         trail: [],
@@ -65,6 +66,8 @@
       this.elObjective = document.getElementById('objectiveText');
       this.elLevelStrip = document.getElementById('levelStrip');
       this.elWaterPill = document.getElementById('waterPill');
+      this.elWaterBarFill = document.getElementById('waterBarFill');
+      this.elWaterPct = document.getElementById('hudWaterPct');
       this.elWaterVal = document.getElementById('hudWater');
       this.elTrace = document.getElementById('hudTrace');
       this.elAcc = document.getElementById('hudAcc');
@@ -190,6 +193,7 @@
               criticalY: lvl.water.criticalY || 180,
               surgeCount: 0,
               surgeFlash: 0,
+              percent: 0,
               flooded: false,
             }
           : null,
@@ -203,6 +207,7 @@
 
       this.levelStartTime = this.ui.time;
       this.ui.feedbackState = 'idle';
+      this.ui.submergedNodes = { A: false, B: false, C: false };
       this.ui.completionAnim = 0;
       this.pendingWin = null;
       this.ui.trail = [];
@@ -274,11 +279,20 @@
     }
 
     setActiveNode(which) {
+      if (this.ui.submergedNodes && this.ui.submergedNodes[which]) {
+        this.audio.playBrassHit(0.2);
+        this.elObjective.textContent = `Node ${which} is submerged & temporarily disabled! Drain water or lift with Node A.`;
+        return;
+      }
       this.ui.activeNode = which;
       this._syncHUD();
     }
 
     tiltActive(deltaRad) {
+      if (this.ui.submergedNodes && this.ui.submergedNodes[this.ui.activeNode]) {
+        this.audio.playBrassHit(0.18);
+        return;
+      }
       this.audio.unlock();
       this.state.pantograph.tiltActive(this.ui.activeNode, deltaRad);
       this.ui.hasInteracted = true;
@@ -326,11 +340,16 @@
       const ang = this.ui.activeNode === 'A' ? p.targetAngleA : this.ui.activeNode === 'C' ? p.targetAngleC : p.targetAngleB;
       this.elTilt.textContent = `${Math.round((ang * 180) / Math.PI)}°`;
 
+      const sub = this.ui.submergedNodes || {};
       this.elNodeA.classList.toggle('active', this.ui.activeNode === 'A');
       this.elNodeB.classList.toggle('active', this.ui.activeNode === 'B');
+      this.elNodeB.classList.toggle('submerged-lock', !!sub.B);
+      this.elNodeB.disabled = !!sub.B;
       if (this.elNodeC) {
         this.elNodeC.classList.toggle('hidden', !p.multiNode);
         this.elNodeC.classList.toggle('active', this.ui.activeNode === 'C');
+        this.elNodeC.classList.toggle('submerged-lock', !!sub.C);
+        this.elNodeC.disabled = !!sub.C;
       }
       if (this.elLabelNodeB) {
         this.elLabelNodeB.textContent = p.multiNode ? 'B · RELAY' : 'B · EXIT';
@@ -340,8 +359,11 @@
         this.elWaterPill.classList.toggle('hidden', !w || !w.enabled);
         if (w && w.enabled) {
           const secs = Math.max(0, Math.ceil(w.nextSurgeIn));
+          const pct = Math.max(0, Math.min(100, Math.round(w.percent || 0)));
           this.elWaterVal.textContent = `${secs}s`;
-          this.elWaterPill.classList.toggle('water-warn', secs <= 3);
+          if (this.elWaterPct) this.elWaterPct.textContent = `${pct}%`;
+          if (this.elWaterBarFill) this.elWaterBarFill.style.width = `${pct}%`;
+          this.elWaterPill.classList.toggle('water-warn', secs <= 3 || pct >= 78);
         }
       }
       this.elGuide.classList.toggle('toggle-on', this.ui.showGuide);
@@ -407,6 +429,12 @@
         }
         const hit = this.state.pantograph.hitTestNode(pt.x, pt.y, 38);
         if (hit) {
+          if (this.ui.submergedNodes && this.ui.submergedNodes[hit]) {
+            this.audio.playBrassHit(0.25);
+            this._spawnSparks(pt.x, pt.y, '#9eeaff', 8, 95);
+            this.elObjective.textContent = `Node ${hit} is submerged & temporarily disabled! Use Node A or drain a lever.`;
+            return;
+          }
           this.ui.draggingNode = hit;
           this.ui.activeNode = hit;
           this.ui.hasInteracted = true;
@@ -474,12 +502,14 @@
         if (k === ' ' || k === 'enter') {
           this.launchOrPulse();
         } else if (k === 'tab') {
-          if (this.state.pantograph.multiNode) {
-            const order = ['A', 'B', 'C'];
-            const next = order[(order.indexOf(this.ui.activeNode) + 1) % order.length];
-            this.setActiveNode(next);
-          } else {
-            this.setActiveNode(this.ui.activeNode === 'A' ? 'B' : 'A');
+          const order = this.state.pantograph.multiNode ? ['A', 'B', 'C'] : ['A', 'B'];
+          const startIdx = order.indexOf(this.ui.activeNode);
+          for (let step = 1; step <= order.length; step++) {
+            const cand = order[(startIdx + step) % order.length];
+            if (!this.ui.submergedNodes || !this.ui.submergedNodes[cand]) {
+              this.setActiveNode(cand);
+              break;
+            }
           }
           this.audio.playRatchet(5);
         } else if (k === 'r') {
@@ -715,6 +745,24 @@
       }
     }
 
+    _spawnWaterSplash(y, count = 28) {
+      const W = this.state.worldW || 1280;
+      for (let i = 0; i < count; i++) {
+        const x = 60 + Math.random() * (W - 120);
+        const maxLife = 0.42 + Math.random() * 0.45;
+        this.ui.particles.push({
+          x,
+          y: y + (Math.random() - 0.5) * 6,
+          vx: (Math.random() - 0.5) * 90,
+          vy: -90 - Math.random() * 145,
+          size: 2.2 + Math.random() * 3.4,
+          color: Math.random() < 0.45 ? '#e8fbff' : '#74d4f7',
+          life: maxLife,
+          maxLife,
+        });
+      }
+    }
+
     _updateWaterAndLevers(dt) {
       const w = this.state.water;
       if (!w || !w.enabled || this.ui.winShown || this.pendingWin || w.flooded) return;
@@ -729,22 +777,33 @@
         w.surgeCount++;
         w.targetY -= w.surgeStep;
         w.surgeFlash = 1.0;
-        this.ui.shake = Math.max(this.ui.shake, 0.42);
+        this.ui.shake = Math.max(this.ui.shake, 0.45);
+        this._spawnWaterSplash(w.currentY, 34);
         this.audio.playSpring();
+        this.elObjective.textContent = `SURGE ${w.surgeCount}! Water level rising — pull a dry lower lever to drain!`;
       }
 
       // Smooth damped water level rise / drain
       w.currentY += (w.targetY - w.currentY) * Math.min(1, dt * 3.2);
+      const span = Math.max(1, w.startY - w.criticalY);
+      w.percent = Math.max(0, Math.min(100, ((w.startY - w.currentY) / span) * 100));
 
-      // Update lower control levers (check submersion & pantograph node pull!)
+      // Temporarily disable / re-enable lower control levers as waterline crosses them
       const p = this.state.pantograph;
       for (const lv of this.state.levers || []) {
         if (!lv.submerged && w.currentY <= lv.y + 8) {
           lv.submerged = true;
           lv.active = false;
           this.audio.playBrassHit(0.6);
-          this._spawnSparks(lv.x, lv.y, '#9eeaff', 14, 120);
-          this.elObjective.textContent = `${lv.label} submerged! Water pressure rising — finish tracing!`;
+          this._spawnSparks(lv.x, lv.y, '#9eeaff', 16, 130);
+          this.elObjective.textContent = `${lv.label} submerged & disabled! Drain water to restore it.`;
+        } else if (lv.submerged && w.currentY > lv.y + 14) {
+          lv.submerged = false;
+          lv.active = !lv.pulled;
+          this._spawnSparks(lv.x, lv.y, '#5cf2b8', 10, 95);
+          if (!lv.pulled) {
+            this.elObjective.textContent = `${lv.label} drained back online & ready!`;
+          }
         }
         if (!lv.submerged && !lv.pulled) {
           const hitR = lv.r + 24;
@@ -757,12 +816,37 @@
         }
       }
 
-      // Sync HUD countdown pill cleanly
-      if (this.elWaterVal) {
-        const secs = Math.max(0, Math.ceil(w.nextSurgeIn));
-        this.elWaterVal.textContent = `${secs}s`;
-        if (this.elWaterPill) this.elWaterPill.classList.toggle('water-warn', secs <= 3);
+      // Temporarily disable lower pantograph nodes (B / C) while submerged underwater (Node A stays dry to prevent soft-locks!)
+      const prevSub = this.ui.submergedNodes || { A: false, B: false, C: false };
+      const nowSub = {
+        A: false,
+        B: p.nodeB.y > w.currentY + 4,
+        C: p.multiNode && p.nodeC.y > w.currentY + 4,
+      };
+      let subChanged = false;
+      for (const k of ['B', 'C']) {
+        if (nowSub[k] !== prevSub[k]) {
+          subChanged = true;
+          const node = k === 'B' ? p.nodeB : p.nodeC;
+          this._spawnSparks(node.x, w.currentY, nowSub[k] ? '#7be8ff' : '#ffe59c', 12, 110);
+          if (nowSub[k] && this.ui.draggingNode === k) {
+            this.ui.draggingNode = null;
+          }
+          if (nowSub[k] && this.ui.activeNode === k) {
+            this.ui.activeNode = 'A';
+          }
+        }
       }
+      this.ui.submergedNodes = nowSub;
+
+      // Sync HUD water level indicator pill (percentage + bar + countdown)
+      const secs = Math.max(0, Math.ceil(w.nextSurgeIn));
+      const pct = Math.max(0, Math.min(100, Math.round(w.percent)));
+      if (this.elWaterVal) this.elWaterVal.textContent = `${secs}s`;
+      if (this.elWaterPct) this.elWaterPct.textContent = `${pct}%`;
+      if (this.elWaterBarFill) this.elWaterBarFill.style.width = `${pct}%`;
+      if (this.elWaterPill) this.elWaterPill.classList.toggle('water-warn', secs <= 3 || pct >= 78);
+      if (subChanged) this._syncHUD();
 
       // Flood failure condition (gentle retry overlay)
       if (w.currentY <= w.criticalY) {
