@@ -252,9 +252,13 @@
       return this.ratio < 0 ? `INV 1:${r}` : `1:${r}`;
     }
 
-    /* Set target linkage scale ratio (smoothly glides unless immediate=true) */
+    /* Set target linkage scale ratio with subtle calibrated detent snap near defaultRatio */
     setRatio(mag, immediate = false) {
-      const clampedMag = clamp(mag, this.minRatioMag, this.maxRatioMag);
+      let clampedMag = clamp(mag, this.minRatioMag, this.maxRatioMag);
+      const defMag = Math.abs(this.defaultRatio);
+      if (Math.abs(clampedMag - defMag) <= 0.025) {
+        clampedMag = defMag;
+      }
       const next = this.isInverted ? -clampedMag : clampedMag;
       this.targetRatio = next;
       this.ratioPulse = 1;
@@ -458,6 +462,7 @@
         if (this.fiveNode) {
           this.targetAngleD = clamp(this.targetAngleD + deltaRad * 0.72, -maxTilt, maxTilt);
           this.targetAngleC = clamp(this.targetAngleC + deltaRad * 0.52, -maxTilt, maxTilt);
+          this.targetAngleB = clamp(this.targetAngleB + deltaRad * 0.34, -maxTilt, maxTilt);
         }
       } else if (which === 'D') {
         this.targetAngleD = clamp(this.targetAngleD + deltaRad, -maxTilt, maxTilt);
