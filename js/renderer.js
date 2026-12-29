@@ -1,0 +1,1256 @@
+/* Layered 2D HTML5 Canvas renderer for HOROLOGY PANTOGRAPH */
+(function () {
+  const WORLD_W = 1280;
+  const WORLD_H = 720;
+  const ROMANS = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+
+  class HorologyRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.dpr = 1;
+      this.viewScale = 1;
+      this.viewOffsetX = 0;
+      this.viewOffsetY = 0;
+      this.bgCanvas = null; // Offscreen cached static dial backdrop for crisp 60fps
+      this.resize();
+    }
+
+    resize() {
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      this.canvas.width = Math.round(w * this.dpr);
+      this.canvas.height = Math.round(h * this.dpr);
+      this.canvas.style.width = w + 'px';
+      this.canvas.style.height = h + 'px';
+
+      // Preserve 16:9 virtual world framed cleanly inside top & bottom HUD plaques
+      const padTop = 52;
+      const padBottom = 56;
+      const availW = Math.max(320, w - 16);
+      const availH = Math.max(200, h - padTop - padBottom);
+      const scaleX = availW / WORLD_W;
+      const scaleY = availH / WORLD_H;
+      this.viewScale = Math.min(scaleX, scaleY);
+      this.viewOffsetX = (w - WORLD_W * this.viewScale) * 0.5;
+      this.viewOffsetY = padTop + (availH - WORLD_H * this.viewScale) * 0.5;
+      this._buildBackdropCache();
+    }
+
+    screenToWorld(clientX, clientY) {
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = clientX - rect.left;
+      const sy = clientY - rect.top;
+      return {
+        x: (sx - this.viewOffsetX) / this.viewScale,
+        y: (sy - this.viewOffsetY) / this.viewScale,
+      };
+    }
+
+    _buildBackdropCache() {
+      const c = document.createElement('canvas');
+      c.width = WORLD_W;
+      c.height = WORLD_H;
+      const ctx = c.getContext('2d');
+
+      // Deep sapphire-slate watchmaker's movement plate
+      const bgGrad = ctx.createRadialGradient(WORLD_W * 0.5, WORLD_H * 0.48, 40, WORLD_W * 0.5, WORLD_H * 0.5, 760);
+      bgGrad.addColorStop(0, '#162c42');
+      bgGrad.addColorStop(0.55, '#0e1f30');
+      bgGrad.addColorStop(1, '#07111b');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      // Subtle drafting millimeter grid
+      ctx.strokeStyle = 'rgba(116, 212, 247, 0.045)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= WORLD_W; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x + 0.5, 0);
+        ctx.lineTo(x + 0.5, WORLD_H);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= WORLD_H; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(WORLD_W, y + 0.5);
+        ctx.stroke();
+      }
+
+      // Major drafting lines
+      ctx.strokeStyle = 'rgba(217, 174, 96, 0.055)';
+      for (let x = 0; x <= WORLD_W; x += 160) {
+        ctx.beginPath();
+        ctx.moveTo(x + 0.5, 0);
+        ctx.lineTo(x + 0.5, WORLD_H);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= WORLD_H; y += 160) {
+        ctx.beginPath();
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(WORLD_W, y + 0.5);
+        ctx.stroke();
+      }
+
+      // Giant pocket-watch dial chapter ring engraved behind playfield
+      const cx = WORLD_W * 0.5;
+      const cy = WORLD_H * 0.5;
+
+      // Guilloché concentric rings
+      for (let r = 80; r <= 620; r += 36) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = r % 72 === 0 ? 'rgba(217, 174, 96, 0.085)' : 'rgba(116, 212, 247, 0.04)';
+        ctx.lineWidth = r % 72 === 0 ? 1.2 : 0.8;
+        ctx.stroke();
+      }
+
+      // Outer brass bezel frame & pocket-watch winding track
+      const dialR = 540;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, dialR, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(217, 174, 96, 0.22)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, dialR - 18, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(217, 174, 96, 0.12)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Minute ticks around the giant pocket-watch dial
+      for (let i = 0; i < 60; i++) {
+        const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
+        const isHour = i % 5 === 0;
+        const r1 = dialR - (isHour ? 17 : 10);
+        const r2 = dialR - 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+        ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+        ctx.strokeStyle = isHour ? 'rgba(243, 215, 150, 0.34)' : 'rgba(243, 215, 150, 0.15)';
+        ctx.lineWidth = isHour ? 2.4 : 1;
+        ctx.stroke();
+      }
+
+      // Roman numerals (subtle background engraving)
+      ctx.fillStyle = 'rgba(243, 215, 150, 0.14)';
+      ctx.font = '700 26px Cinzel, Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+        const rx = cx + Math.cos(a) * (dialR - 46);
+        const ry = cy + Math.sin(a) * (dialR - 46);
+        ctx.save();
+        ctx.translate(rx, ry);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.fillText(ROMANS[i], 0, 0);
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // Ornate recessed movement border bezel
+      ctx.strokeStyle = 'rgba(207, 162, 82, 0.42)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(46, 46, WORLD_W - 92, WORLD_H - 92);
+      ctx.strokeStyle = 'rgba(243, 215, 150, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(52, 52, WORLD_W - 104, WORLD_H - 104);
+
+      // Corner brass mounting screws on the frame
+      const corners = [
+        [62, 62],
+        [WORLD_W - 62, 62],
+        [62, WORLD_H - 62],
+        [WORLD_W - 62, WORLD_H - 62],
+      ];
+      corners.forEach(([sx, sy], i) => this._drawScrew(ctx, sx, sy, 6.5, 0.6 + i * 0.9));
+
+      // Subtle watchmaker watermark
+      ctx.fillStyle = 'rgba(243, 215, 150, 0.06)';
+      ctx.font = '600 11px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText('SWISS MOVEMENT · 17 JEWELS · ANTIMAGNETIC · CAL. 1894', WORLD_W - 72, WORLD_H - 58);
+
+      this.bgCanvas = c;
+    }
+
+    render(state, ui) {
+      const ctx = this.ctx;
+      const w = this.canvas.width / this.dpr;
+      const h = this.canvas.height / this.dpr;
+
+      ctx.save();
+      ctx.scale(this.dpr, this.dpr);
+
+      // Outer atelier table background
+      ctx.fillStyle = '#060d14';
+      ctx.fillRect(0, 0, w, h);
+
+      // Transform into virtual 1280x720 world with subtle screen shake
+      const shakeX = ui.shake > 0 ? (Math.random() - 0.5) * ui.shake * 8 : 0;
+      const shakeY = ui.shake > 0 ? (Math.random() - 0.5) * ui.shake * 8 : 0;
+      ctx.translate(this.viewOffsetX + shakeX, this.viewOffsetY + shakeY);
+      ctx.scale(this.viewScale, this.viewScale);
+
+      // 1. Static cached pocket-watch backdrop
+      if (this.bgCanvas) ctx.drawImage(this.bgCanvas, 0, 0);
+
+      // 2. Decorative drifting parallax gears
+      for (const dg of state.decorGears) {
+        this._drawGear(ctx, dg.x, dg.y, dg.r, dg.teeth, dg.angle, dg.color, 6, dg.alpha, false);
+      }
+
+      // 3. Miniature cyanotype blueprint schematics
+      for (const bp of state.blueprints) {
+        this._drawBlueprint(ctx, bp, ui.time);
+      }
+
+      // 4. Detent-to-Gate blueprint wire links
+      for (const det of state.detents) {
+        for (const gId of det.gateIds || []) {
+          const gate = state.gates.find((g) => g.id === gId);
+          if (gate) this._drawLogicWire(ctx, det, gate, ui.time);
+        }
+      }
+
+      // 5. Predicted trajectory blueprint preview (before launch or when Guide is on)
+      if (ui.showGuide && !state.ball.launched && ui.trajectory && ui.trajectory.length > 2) {
+        this._drawTrajectory(ctx, ui.trajectory, ui.time);
+      }
+
+      // 6. Interactive powered gears
+      for (const g of state.gears) {
+        this._drawGear(ctx, g.x, g.y, g.r, g.teeth, g.angle, g.color, g.spokes || 5, 1, true, g.omega);
+      }
+
+      // 7. Coiled Hairspring Bumpers
+      for (const sp of state.springs) {
+        this._drawSpring(ctx, sp, ui.time);
+      }
+
+      // 8. Retractable Brass Gates & Giant Machined Walls
+      for (const gate of state.gates) {
+        this._drawGate(ctx, gate);
+      }
+      for (const wall of state.walls) {
+        this._drawWall(ctx, wall);
+      }
+
+      // 9. Detent Switches
+      for (const det of state.detents) {
+        this._drawDetent(ctx, det, ui.time);
+      }
+
+      // 10. Mainspring Launch Chute
+      this._drawChute(ctx, state.launch, state.ball, ui.time);
+
+      // 11. Goal Jewel Receptacle
+      this._drawGoal(ctx, state.goal, ui.time, state.ball.captured);
+
+      // 12. Collectible Balance Pins
+      for (const pin of state.pins) {
+        if (!pin.collected) this._drawPin(ctx, pin, ui.time);
+      }
+
+      // 13. The Signature Two-Node Escapement-Pallet Pantograph!
+      this._drawPantograph(ctx, state.pantograph, ui);
+
+      // 14. Level 1 Diegetic Hint Arrow (fades once player interacts)
+      if (state.level.hintArrow && !ui.hasInteracted && !state.ball.launched) {
+        this._drawHintArrow(ctx, state.level.hintArrow, ui.time);
+      }
+
+      // 15. Balance Sphere & motion trail
+      this._drawBallTrail(ctx, ui.trail);
+      this._drawBall(ctx, state.ball);
+
+      // 16. Brass spark / ruby glint / victory particles
+      this._drawParticles(ctx, ui.particles);
+
+      ctx.restore();
+    }
+
+    _drawScrew(ctx, x, y, r, angle) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      const grad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r);
+      grad.addColorStop(0, '#f5dd9f');
+      grad.addColorStop(0.7, '#a87d35');
+      grad.addColorStop(1, '#4c3413');
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.72, 0);
+      ctx.lineTo(r * 0.72, 0);
+      ctx.strokeStyle = '#2d1e0a';
+      ctx.lineWidth = Math.max(1.2, r * 0.24);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawBlueprint(ctx, bp, time) {
+      ctx.save();
+      ctx.translate(bp.x, bp.y);
+      ctx.rotate(bp.rot || 0);
+      const hw = bp.w * 0.5;
+      const hh = bp.h * 0.5;
+
+      // Soft drop shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+      ctx.fillRect(-hw + 4, -hh + 5, bp.w, bp.h);
+
+      // Cyanotype blueprint paper
+      const grad = ctx.createLinearGradient(-hw, -hh, hw, hh);
+      grad.addColorStop(0, 'rgba(13, 52, 86, 0.72)');
+      grad.addColorStop(1, 'rgba(9, 36, 62, 0.68)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(-hw, -hh, bp.w, bp.h);
+
+      // Inner grid
+      ctx.strokeStyle = 'rgba(140, 224, 255, 0.14)';
+      ctx.lineWidth = 0.8;
+      for (let gx = -hw + 16; gx < hw; gx += 16) {
+        ctx.beginPath();
+        ctx.moveTo(gx, -hh);
+        ctx.lineTo(gx, hh);
+        ctx.stroke();
+      }
+      for (let gy = -hh + 16; gy < hh; gy += 16) {
+        ctx.beginPath();
+        ctx.moveTo(-hw, gy);
+        ctx.lineTo(hw, gy);
+        ctx.stroke();
+      }
+
+      // Crisp border
+      ctx.strokeStyle = 'rgba(140, 224, 255, 0.38)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-hw + 3, -hh + 3, bp.w - 6, bp.h - 6);
+
+      // Tiny schematic gear drawing inside the blueprint
+      const sx = hw - 36;
+      const sy = 4;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(time * 0.25);
+      ctx.strokeStyle = 'rgba(170, 232, 255, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 12, Math.sin(a) * 12);
+        ctx.lineTo(Math.cos(a) * 29, Math.sin(a) * 29);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Dimension line & callout text
+      ctx.fillStyle = 'rgba(205, 240, 255, 0.78)';
+      ctx.font = '600 10px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(bp.title, -hw + 12, -hh + 22);
+
+      ctx.fillStyle = 'rgba(140, 210, 240, 0.62)';
+      ctx.font = '400 9px "IBM Plex Mono", monospace';
+      ctx.fillText(bp.sub || '', -hw + 12, hh - 14);
+
+      // Tiny dimension caliper graphic
+      ctx.strokeStyle = 'rgba(243, 215, 150, 0.36)';
+      ctx.beginPath();
+      ctx.moveTo(-hw + 14, hh - 30);
+      ctx.lineTo(-hw + 88, hh - 30);
+      ctx.moveTo(-hw + 14, hh - 34);
+      ctx.lineTo(-hw + 14, hh - 26);
+      ctx.moveTo(-hw + 88, hh - 34);
+      ctx.lineTo(-hw + 88, hh - 26);
+      ctx.stroke();
+
+      // Brass thumbtacks at corners
+      this._drawScrew(ctx, -hw + 9, -hh + 9, 3.2, 0.4);
+      this._drawScrew(ctx, hw - 9, -hh + 9, 3.2, 1.8);
+      ctx.restore();
+    }
+
+    _drawGear(ctx, x, y, r, teeth, angle, color, spokes, alpha, interactive, omega = 0) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+
+      if (interactive) {
+        // Recessed shadow under physical gear
+        ctx.save();
+        ctx.translate(5, 7);
+        ctx.rotate(angle);
+        this._traceGearPath(ctx, r + 5, r - 6, teeth);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.rotate(angle);
+
+      const outerR = r + (interactive ? 7 : 5);
+      const innerR = r - (interactive ? 5 : 4);
+      this._traceGearPath(ctx, outerR, innerR, teeth);
+
+      const grad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, outerR);
+      if (color === 'steel') {
+        grad.addColorStop(0, '#9db9d1');
+        grad.addColorStop(0.55, '#526f8a');
+        grad.addColorStop(1, '#26394c');
+      } else {
+        grad.addColorStop(0, '#f4d996');
+        grad.addColorStop(0.55, '#be8e3e');
+        grad.addColorStop(1, '#6c4b1a');
+      }
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = interactive ? 'rgba(255, 240, 200, 0.48)' : 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = interactive ? 1.5 : 0.8;
+      ctx.stroke();
+
+      // Inner web cutouts between spokes
+      const webOuter = r * 0.74;
+      const webInner = r * 0.3;
+      if (r > 32) {
+        ctx.fillStyle = interactive ? 'rgba(11, 22, 34, 0.86)' : 'rgba(8, 17, 26, 0.5)';
+        for (let i = 0; i < spokes; i++) {
+          const a0 = (i / spokes) * Math.PI * 2 + 0.16;
+          const a1 = ((i + 1) / spokes) * Math.PI * 2 - 0.16;
+          ctx.beginPath();
+          ctx.arc(0, 0, webOuter, a0, a1);
+          ctx.arc(0, 0, webInner, a1, a0, true);
+          ctx.closePath();
+          ctx.fill();
+          if (interactive) {
+            ctx.strokeStyle = 'rgba(243, 215, 150, 0.25)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Direction chevrons on powered interactive gears
+      if (interactive && Math.abs(omega) > 0.3) {
+        const dir = omega > 0 ? 1 : -1;
+        ctx.strokeStyle = 'rgba(255, 246, 210, 0.65)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          const cr = r * 0.83;
+          ctx.save();
+          ctx.rotate(a);
+          ctx.beginPath();
+          ctx.moveTo(-4 * dir, -cr - 4);
+          ctx.lineTo(4 * dir, -cr);
+          ctx.lineTo(-4 * dir, -cr + 4);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Center brass hub + ruby jewel bearing
+      const hubR = Math.max(9, r * 0.2);
+      const hubGrad = ctx.createRadialGradient(-hubR * 0.3, -hubR * 0.3, 1, 0, 0, hubR);
+      hubGrad.addColorStop(0, '#f8e4b0');
+      hubGrad.addColorStop(1, '#7a5520');
+      ctx.beginPath();
+      ctx.arc(0, 0, hubR, 0, Math.PI * 2);
+      ctx.fillStyle = hubGrad;
+      ctx.fill();
+
+      const jewelR = hubR * 0.56;
+      const jGrad = ctx.createRadialGradient(-jewelR * 0.3, -jewelR * 0.3, 1, 0, 0, jewelR);
+      jGrad.addColorStop(0, '#ffa8bc');
+      jGrad.addColorStop(0.5, '#d92852');
+      jGrad.addColorStop(1, '#680b23');
+      ctx.beginPath();
+      ctx.arc(0, 0, jewelR, 0, Math.PI * 2);
+      ctx.fillStyle = jGrad;
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    _traceGearPath(ctx, outerR, innerR, teeth) {
+      const step = (Math.PI * 2) / teeth;
+      ctx.beginPath();
+      for (let i = 0; i < teeth; i++) {
+        const a0 = i * step;
+        const a1 = a0 + step * 0.2;
+        const a2 = a0 + step * 0.38;
+        const a3 = a0 + step * 0.62;
+        const a4 = a0 + step * 0.8;
+        if (i === 0) ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+        else ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+        ctx.lineTo(Math.cos(a1) * innerR, Math.sin(a1) * innerR);
+        ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+        ctx.lineTo(Math.cos(a3) * outerR, Math.sin(a3) * outerR);
+        ctx.lineTo(Math.cos(a4) * innerR, Math.sin(a4) * innerR);
+      }
+      ctx.closePath();
+    }
+
+    _drawWall(ctx, w) {
+      ctx.save();
+      ctx.translate(w.x, w.y);
+      ctx.rotate(w.angle || 0);
+      const hw = w.w * 0.5;
+      const hh = w.h * 0.5;
+      const rad = Math.min(6, hw * 0.3, hh * 0.3);
+
+      // Grounded shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      this._roundRect(ctx, -hw + 5, -hh + 7, w.w, w.h, rad);
+      ctx.fill();
+
+      // Machined antique brass gradient
+      const grad = ctx.createLinearGradient(0, -hh, 0, hh);
+      grad.addColorStop(0, '#e8c982');
+      grad.addColorStop(0.22, '#c89b4e');
+      grad.addColorStop(0.75, '#8c6326');
+      grad.addColorStop(1, '#553a14');
+      this._roundRect(ctx, -hw, -hh, w.w, w.h, rad);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Chamfer bevel highlight
+      ctx.strokeStyle = 'rgba(255, 240, 198, 0.5)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Recessed inner plate panel
+      if (w.w > 34 && w.h > 34) {
+        this._roundRect(ctx, -hw + 6, -hh + 6, w.w - 12, w.h - 12, 3);
+        ctx.fillStyle = 'rgba(60, 40, 14, 0.24)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 232, 175, 0.2)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      // Slotted brass corner screws
+      const sx = hw - 10;
+      const sy = hh - 10;
+      if (w.w >= 42 && w.h >= 22) {
+        if (w.w >= 80 && w.h >= 60) {
+          this._drawScrew(ctx, -sx, -sy, 4.5, 0.5);
+          this._drawScrew(ctx, sx, -sy, 4.5, 1.4);
+          this._drawScrew(ctx, -sx, sy, 4.5, 2.2);
+          this._drawScrew(ctx, sx, sy, 4.5, 0.9);
+        } else if (w.w > w.h) {
+          this._drawScrew(ctx, -hw + 11, 0, 4, 0.7);
+          this._drawScrew(ctx, hw - 11, 0, 4, 1.9);
+        } else {
+          this._drawScrew(ctx, 0, -hh + 11, 4, 0.4);
+          this._drawScrew(ctx, 0, hh - 11, 4, 1.6);
+        }
+      }
+
+      // Engraved bridge plate label
+      if (w.label && (w.w > 78 || w.h > 90)) {
+        ctx.save();
+        if (w.h > w.w * 1.4) ctx.rotate(-Math.PI / 2);
+        ctx.fillStyle = 'rgba(42, 26, 8, 0.62)';
+        ctx.font = '600 9px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(w.label, 0, 0.5);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    _drawGate(ctx, g) {
+      // Housing slot dashed outline at closed position
+      ctx.save();
+      ctx.translate(g.closedX, g.closedY);
+      ctx.strokeStyle = 'rgba(116, 212, 247, 0.25)';
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-g.w * 0.5 - 2, -g.h * 0.5 - 2, g.w + 4, g.h + 4);
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Sliding blued-steel gate with hazard gold chevron stripes
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      ctx.globalAlpha = 1 - g.openProgress * 0.35;
+      const hw = g.w * 0.5;
+      const hh = g.h * 0.5;
+      const grad = ctx.createLinearGradient(-hw, 0, hw, 0);
+      grad.addColorStop(0, '#2a4d6e');
+      grad.addColorStop(0.5, '#5889b2');
+      grad.addColorStop(1, '#1d364d');
+      this._roundRect(ctx, -hw, -hh, g.w, g.h, 4);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = g.open ? '#7bf2c3' : '#74d4f7';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Diagonal brass locking bars
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(243, 215, 150, 0.28)';
+      ctx.lineWidth = 4;
+      for (let y = -hh - 20; y < hh + 20; y += 22) {
+        ctx.beginPath();
+        ctx.moveTo(-hw - 4, y);
+        ctx.lineTo(hw + 4, y + 14);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.restore();
+    }
+
+    _drawLogicWire(ctx, det, gate, time) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(det.x, det.y);
+      const midX = (det.x + gate.closedX) * 0.5;
+      ctx.bezierCurveTo(midX, det.y, midX, gate.closedY, gate.closedX, gate.closedY);
+      ctx.strokeStyle = det.triggered ? 'rgba(123, 242, 195, 0.55)' : 'rgba(116, 212, 247, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 7]);
+      ctx.lineDashOffset = -time * (det.triggered ? 40 : 18);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    _drawDetent(ctx, det, time) {
+      ctx.save();
+      ctx.translate(det.x, det.y);
+
+      const pulseR = det.r + 8 + Math.sin(time * 4) * 4;
+      if (!det.triggered) {
+        ctx.beginPath();
+        ctx.arc(0, 0, pulseR, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(116, 212, 247, 0.36)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      // Outer brass bezel
+      ctx.beginPath();
+      ctx.arc(0, 0, det.r + 3, 0, Math.PI * 2);
+      ctx.fillStyle = '#334d66';
+      ctx.fill();
+      ctx.strokeStyle = det.triggered ? '#7bf2c3' : '#f3d796';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Inner glowing cap
+      const g = ctx.createRadialGradient(-5, -5, 2, 0, 0, det.r);
+      if (det.triggered) {
+        g.addColorStop(0, '#caffea');
+        g.addColorStop(0.6, '#34d399');
+        g.addColorStop(1, '#0c5c3f');
+      } else {
+        g.addColorStop(0, '#ccf2ff');
+        g.addColorStop(0.55, '#3aaae0');
+        g.addColorStop(1, '#12466a');
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, det.r - (det.triggered ? 4 : 1), 0, Math.PI * 2);
+      ctx.fillStyle = g;
+      ctx.fill();
+
+      // Center padlock / check icon
+      ctx.fillStyle = '#071521';
+      ctx.font = '700 10px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(det.triggered ? 'OPEN' : 'LOCK', 0, 0.5);
+
+      ctx.fillStyle = det.triggered ? 'rgba(123,242,195,0.8)' : 'rgba(170,232,255,0.8)';
+      ctx.font = '600 9px "IBM Plex Mono", monospace';
+      ctx.fillText(det.label || 'DETENT', 0, det.r + 15);
+      ctx.restore();
+    }
+
+    _drawSpring(ctx, sp, time) {
+      ctx.save();
+      ctx.translate(sp.x, sp.y);
+      const bounce = sp.bounceAnim || 0;
+      const scale = 1 + Math.sin(bounce * Math.PI * 4) * bounce * 0.2;
+      ctx.scale(scale, scale);
+
+      // Glow aura
+      if (bounce > 0.05) {
+        ctx.beginPath();
+        ctx.arc(0, 0, sp.r + 16 * bounce, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(243, 215, 150, ${bounce * 0.35})`;
+        ctx.fill();
+      }
+
+      // Base ring
+      ctx.beginPath();
+      ctx.arc(0, 0, sp.r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(15, 32, 48, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = '#f3d796';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      // Spiral coiled hairspring
+      ctx.beginPath();
+      const turns = 4.2;
+      const steps = 90;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const a = t * Math.PI * 2 * turns + time * 1.4;
+        const rr = 4 + t * (sp.r - 9);
+        const px = Math.cos(a) * rr;
+        const py = Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = bounce > 0.1 ? '#fff1b8' : '#74d4f7';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      // Center ruby stud
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#e03b60';
+      ctx.fill();
+      ctx.restore();
+
+      // Direction indicator arrow
+      if (sp.dirAngle !== undefined) {
+        ctx.save();
+        ctx.translate(sp.x, sp.y);
+        ctx.rotate(sp.dirAngle);
+        ctx.strokeStyle = 'rgba(243, 215, 150, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(sp.r + 6, 0);
+        ctx.lineTo(sp.r + 30, 0);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(sp.r + 24, -6);
+        ctx.lineTo(sp.r + 34, 0);
+        ctx.lineTo(sp.r + 24, 6);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    _drawChute(ctx, launch, ball, time) {
+      ctx.save();
+      ctx.translate(launch.x, launch.y);
+
+      // Brass launcher ring halo
+      const pulse = 26 + Math.sin(time * 3.5) * 3;
+      if (!ball.launched) {
+        ctx.beginPath();
+        ctx.arc(0, 0, pulse, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(243, 215, 150, 0.42)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      // Launcher collar
+      const ang = Math.atan2(launch.vy, launch.vx);
+      ctx.rotate(ang);
+      ctx.fillStyle = 'rgba(207, 162, 82, 0.25)';
+      ctx.strokeStyle = '#f3d796';
+      ctx.lineWidth = 2;
+      this._roundRect(ctx, -28, -20, 44, 40, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Arrow nozzle tip
+      ctx.beginPath();
+      ctx.moveTo(18, -8);
+      ctx.lineTo(30, 0);
+      ctx.lineTo(18, 8);
+      ctx.strokeStyle = '#f3d796';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    _drawGoal(ctx, g, time, captured) {
+      ctx.save();
+      ctx.translate(g.x, g.y);
+
+      // Radiant ruby glow
+      const glowR = g.r + 26 + Math.sin(time * 3.2) * 5 + (captured ? 25 : 0);
+      const glow = ctx.createRadialGradient(0, 0, g.r * 0.2, 0, 0, glowR);
+      glow.addColorStop(0, captured ? 'rgba(255, 180, 200, 0.85)' : 'rgba(224, 59, 96, 0.48)');
+      glow.addColorStop(0.55, 'rgba(224, 59, 96, 0.18)');
+      glow.addColorStop(1, 'rgba(224, 59, 96, 0)');
+      ctx.beginPath();
+      ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+      ctx.fillStyle = glow;
+      ctx.fill();
+
+      // Rotating gold chaton prong ring
+      ctx.save();
+      ctx.rotate(time * (captured ? 2.8 : 0.7));
+      ctx.strokeStyle = 'rgba(243, 215, 150, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([7, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, g.r + 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * (g.r + 1), Math.sin(a) * (g.r + 1), 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = '#f3d796';
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Inner socket ring
+      const sg = ctx.createRadialGradient(-8, -8, 4, 0, 0, g.r);
+      sg.addColorStop(0, '#ff9fb8');
+      sg.addColorStop(0.45, '#d62652');
+      sg.addColorStop(1, '#5c0720');
+      ctx.beginPath();
+      ctx.arc(0, 0, g.r, 0, Math.PI * 2);
+      ctx.fillStyle = sg;
+      ctx.fill();
+      ctx.strokeStyle = '#f3d796';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Inner cross target ring
+      ctx.beginPath();
+      ctx.arc(0, 0, g.r * 0.56, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 240, 245, 0.55)';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(243, 215, 150, 0.85)';
+      ctx.font = '600 9px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('JEWEL SOCKET', 0, g.r + 22);
+      ctx.restore();
+    }
+
+    _drawPin(ctx, pin, time) {
+      ctx.save();
+      ctx.translate(pin.x, pin.y + Math.sin(time * 3.5 + pin.x * 0.05) * 3);
+      ctx.rotate(time * 1.4);
+
+      // Warm shimmer halo
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, pin.r * 2.2);
+      glow.addColorStop(0, 'rgba(255, 232, 148, 0.55)');
+      glow.addColorStop(1, 'rgba(255, 232, 148, 0)');
+      ctx.beginPath();
+      ctx.arc(0, 0, pin.r * 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = glow;
+      ctx.fill();
+
+      // 4-point brass star pin
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const rr = i % 2 === 0 ? pin.r + 2 : pin.r * 0.45;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#ffe291';
+      ctx.fill();
+      ctx.strokeStyle = '#9c6e22';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    _drawPantograph(ctx, p, ui) {
+      const linkage = p.getLinkageJoints();
+      const O = p.anchor;
+      const A = p.nodeA;
+      const B = p.nodeB;
+
+      // Blueprint collinear locus guide line (O — A — B)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(116, 212, 247, 0.28)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      if (p.ratio > 0) {
+        ctx.moveTo(O.x, O.y);
+        ctx.lineTo(B.x, B.y);
+      } else {
+        ctx.moveTo(A.x, A.y);
+        ctx.lineTo(B.x, B.y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Articulated 4-bar brass linkage arms (behind the glass/pallet plane)
+      for (const bar of linkage.bars) {
+        this._drawLinkageBar(ctx, bar.p1, bar.p2, bar.width, bar.role);
+      }
+
+      // Joint pivot pins (brass with ruby cap jewels!)
+      for (const pv of linkage.pivots) {
+        const isAnchor = pv === O;
+        const pr = isAnchor ? 13 : 7;
+        ctx.beginPath();
+        ctx.arc(pv.x + 2, pv.y + 3, pr, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.fill();
+
+        const pg = ctx.createRadialGradient(pv.x - 3, pv.y - 3, 1, pv.x, pv.y, pr);
+        pg.addColorStop(0, '#fae6b2');
+        pg.addColorStop(1, '#7c561e');
+        ctx.beginPath();
+        ctx.arc(pv.x, pv.y, pr, 0, Math.PI * 2);
+        ctx.fillStyle = pg;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,245,215,0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Anchor rosette ring
+        if (isAnchor) {
+          ctx.beginPath();
+          ctx.arc(pv.x, pv.y, pr + 6, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(243, 215, 150, 0.5)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.beginPath();
+          ctx.arc(pv.x, pv.y, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#e03b60';
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(243, 215, 150, 0.78)';
+          ctx.font = '600 9px "IBM Plex Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('PIVOT O', pv.x, pv.y - 23);
+        } else {
+          ctx.beginPath();
+          ctx.arc(pv.x, pv.y, 2.8, 0, Math.PI * 2);
+          ctx.fillStyle = '#18324a';
+          ctx.fill();
+        }
+      }
+
+      // Draw physical Escapement Pallet Blades & glowing Node Handles (A & B)
+      this._drawPalletNode(ctx, p.getPalletSegment('A'), 'A', ui.activeNode === 'A', ui.hoverNode === 'A', p.pulseA, ui.time);
+      this._drawPalletNode(ctx, p.getPalletSegment('B'), 'B', ui.activeNode === 'B', ui.hoverNode === 'B', p.pulseB, ui.time);
+    }
+
+    _drawLinkageBar(ctx, p1, p2, width, role) {
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+
+      ctx.save();
+      ctx.translate(p1.x, p1.y);
+      ctx.rotate(ang);
+
+      // Recessed shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      this._roundRect(ctx, -width * 0.5 + 2, -width * 0.5 + 4, len + width, width, width * 0.5);
+      ctx.fill();
+
+      // Bar gradient
+      const grad = ctx.createLinearGradient(0, -width * 0.5, 0, width * 0.5);
+      if (role === 'primary') {
+        grad.addColorStop(0, '#f0d48f');
+        grad.addColorStop(0.5, '#b8893a');
+        grad.addColorStop(1, '#5e4016');
+      } else if (role === 'tie') {
+        grad.addColorStop(0, '#8cc8ea');
+        grad.addColorStop(1, '#264f6d');
+      } else {
+        grad.addColorStop(0, '#a8c6df');
+        grad.addColorStop(0.5, '#587894');
+        grad.addColorStop(1, '#273d52');
+      }
+      this._roundRect(ctx, -width * 0.5, -width * 0.5, len + width, width, width * 0.5);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 244, 214, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Central milled slot along primary bars
+      if (role !== 'tie' && len > 46) {
+        ctx.beginPath();
+        ctx.moveTo(16, 0);
+        ctx.lineTo(len - 16, 0);
+        ctx.strokeStyle = 'rgba(10, 20, 30, 0.42)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawPalletNode(ctx, seg, which, isActive, isHover, pulse, time) {
+      const isA = which === 'A';
+      const accent = isA ? '#74d4f7' : '#f3d796';
+      const accentRgb = isA ? '116, 212, 247' : '243, 215, 150';
+
+      ctx.save();
+      ctx.translate(seg.cx, seg.cy);
+      ctx.rotate(seg.angle);
+
+      // Blade shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
+      this._roundRect(ctx, -seg.len * 0.5 + 3, -seg.r + 5, seg.len, seg.r * 2, seg.r);
+      ctx.fill();
+
+      // Pulse glow on ball hit or Escapement Impulse Tick
+      if (pulse > 0.02 || isActive) {
+        const glowAlpha = Math.max(pulse * 0.55, isActive ? 0.16 + Math.sin(time * 4) * 0.05 : 0);
+        ctx.strokeStyle = `rgba(${accentRgb}, ${glowAlpha})`;
+        ctx.lineWidth = 6 + pulse * 8;
+        this._roundRect(ctx, -seg.len * 0.5 - 2, -seg.r - 2, seg.len + 4, seg.r * 2 + 4, seg.r + 2);
+        ctx.stroke();
+      }
+
+      // Escapement pallet blade body
+      const bGrad = ctx.createLinearGradient(0, -seg.r, 0, seg.r);
+      if (isA) {
+        bGrad.addColorStop(0, '#c6edff');
+        bGrad.addColorStop(0.5, '#478cb0');
+        bGrad.addColorStop(1, '#1d455c');
+      } else {
+        bGrad.addColorStop(0, '#ffecba');
+        bGrad.addColorStop(0.5, '#cfa049');
+        bGrad.addColorStop(1, '#6f4e1a');
+      }
+      this._roundRect(ctx, -seg.len * 0.5, -seg.r, seg.len, seg.r * 2, seg.r);
+      ctx.fillStyle = bGrad;
+      ctx.fill();
+      ctx.strokeStyle = isActive || isHover ? '#ffffff' : 'rgba(255, 250, 232, 0.65)';
+      ctx.lineWidth = isActive ? 2 : 1.3;
+      ctx.stroke();
+
+      // Ruby pallet stone caps on both tips!
+      const tipX = seg.len * 0.5 - seg.r * 0.9;
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(sgn * tipX, 0, seg.r * 0.58, 0, Math.PI * 2);
+        ctx.fillStyle = '#e6335e';
+        ctx.fill();
+      }
+
+      ctx.restore();
+
+      // Interactive draggable Node Handle Ring
+      ctx.save();
+      ctx.translate(seg.cx, seg.cy);
+      const handleR = isHover ? 20 : isActive ? 17 : 14;
+      ctx.beginPath();
+      ctx.arc(0, 0, handleR + 5, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(${accentRgb}, ${isActive ? 0.72 : isHover ? 0.55 : 0.25})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fillStyle = '#0e1d2c';
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      ctx.fillStyle = accent;
+      ctx.font = '700 11px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(which, 0, 0.5);
+      ctx.restore();
+    }
+
+    _drawTrajectory(ctx, pts, time) {
+      ctx.save();
+      for (let i = 1; i < pts.length; i++) {
+        const t = i / pts.length;
+        const alpha = (1 - t) * 0.78;
+        ctx.beginPath();
+        ctx.arc(pts[i].x, pts[i].y, 2.2 + (1 - t) * 1.4, 0, Math.PI * 2);
+        const pulse = (i - Math.floor(time * 18)) % 6 === 0 ? 1 : 0.72;
+        ctx.fillStyle = `rgba(116, 212, 247, ${alpha * pulse})`;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawHintArrow(ctx, hint, time) {
+      const { x1, y1, x2, y2, label } = hint;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const ang = Math.atan2(dy, dx);
+      const bob = Math.sin(time * 4) * 5;
+      const tx = x2 + Math.cos(ang) * bob;
+      const ty = y2 + Math.sin(ang) * bob;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(116, 212, 247, 0.85)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.translate(tx, ty);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(-11, -7);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(-11, 7);
+      ctx.stroke();
+      ctx.restore();
+
+      if (label) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(9, 19, 29, 0.82)';
+        const lx = x2 - 48;
+        const ly = y2 + 34;
+        this._roundRect(ctx, lx, ly - 11, 96, 22, 4);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(116, 212, 247, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#c8f1ff';
+        ctx.font = '600 10px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, lx + 48, ly + 0.5);
+        ctx.restore();
+      }
+    }
+
+    _drawBallTrail(ctx, trail) {
+      if (!trail || trail.length < 2) return;
+      ctx.save();
+      for (let i = 0; i < trail.length - 1; i++) {
+        const t = i / trail.length;
+        ctx.beginPath();
+        ctx.moveTo(trail[i].x, trail[i].y);
+        ctx.lineTo(trail[i + 1].x, trail[i + 1].y);
+        ctx.strokeStyle = `rgba(243, 215, 150, ${t * 0.42})`;
+        ctx.lineWidth = t * 10;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawBall(ctx, ball) {
+      ctx.save();
+      ctx.translate(ball.x, ball.y);
+
+      // Shadow
+      ctx.beginPath();
+      ctx.arc(3, 5, ball.r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+      ctx.fill();
+
+      // Polished brass & steel Balance Sphere
+      const grad = ctx.createRadialGradient(-ball.r * 0.35, -ball.r * 0.35, 2, 0, 0, ball.r);
+      grad.addColorStop(0, '#fff7dc');
+      grad.addColorStop(0.32, '#f0ce7f');
+      grad.addColorStop(0.75, '#b6802b');
+      grad.addColorStop(1, '#58380f');
+      ctx.beginPath();
+      ctx.arc(0, 0, ball.r, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Spinning engraved balance cross so rotation is unmistakably readable!
+      ctx.save();
+      ctx.rotate(ball.angle);
+      ctx.strokeStyle = 'rgba(65, 42, 12, 0.45)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, ball.r * 0.56, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-ball.r * 0.72, 0);
+      ctx.lineTo(ball.r * 0.72, 0);
+      ctx.stroke();
+      ctx.restore();
+
+      // Specular glint
+      ctx.beginPath();
+      ctx.arc(-ball.r * 0.32, -ball.r * 0.34, ball.r * 0.22, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 240, 200, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, ball.r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    _drawParticles(ctx, particles) {
+      if (!particles) return;
+      for (const pt of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    _roundRect(ctx, x, y, w, h, r) {
+      const rr = Math.min(r, w * 0.5, h * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    }
+  }
+
+  window.HorologyRenderer = HorologyRenderer;
+})();

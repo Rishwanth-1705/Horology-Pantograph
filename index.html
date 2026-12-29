@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HOROLOGY PANTOGRAPH</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas" aria-label="Horology Pantograph puzzle canvas"></canvas>
+
+    <!-- Top Horological HUD Bar -->
+    <header class="hud-bar hud-top" role="banner">
+      <div class="hud-brand">
+        <span class="brand-jewel" aria-hidden="true"></span>
+        <div class="brand-text">
+          <div class="brand-title">HOROLOGY PANTOGRAPH</div>
+          <div class="brand-sub" id="levelCaliber">CAL. I &middot; FIRST TICK</div>
+        </div>
+      </div>
+
+      <nav class="level-strip" aria-label="Level selector" id="levelStrip"></nav>
+
+      <div class="hud-telemetry">
+        <div class="stat-pill" title="Balance Pins collected">
+          <span class="stat-label">PINS</span>
+          <span class="stat-value" id="hudPins">0/3</span>
+        </div>
+        <div class="stat-pill" title="Attempts on current caliber">
+          <span class="stat-label">TICKS</span>
+          <span class="stat-value" id="hudTicks">0</span>
+        </div>
+        <div class="stat-pill" title="Pantograph linkage ratio">
+          <span class="stat-label">RATIO</span>
+          <span class="stat-value" id="hudRatio">1:1.6</span>
+        </div>
+        <button class="icon-btn" id="btnMute" type="button" title="Toggle Audio (M)" aria-label="Toggle audio">
+          <span id="muteIcon">&#9835;</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Subtle Floating Objective Chip (compact, non-blocking) -->
+    <div class="objective-chip" id="objectiveChip">
+      <span class="objective-dot"></span>
+      <span id="objectiveText">Drag Node A or B to align the brass pallet, then press SPACE to release.</span>
+    </div>
+
+    <!-- Bottom Interactive Controls Plaque -->
+    <footer class="hud-bar hud-bottom">
+      <div class="control-group">
+        <button class="node-btn active node-a" id="btnNodeA" type="button" title="Focus Node A · Entry Pallet (Tab)">
+          <span class="node-swatch swatch-a"></span>
+          <span>A &middot; ENTRY</span>
+        </button>
+        <button class="node-btn node-b" id="btnNodeB" type="button" title="Focus Node B · Exit Pallet (Tab)">
+          <span class="node-swatch swatch-b"></span>
+          <span>B &middot; EXIT</span>
+        </button>
+        <div class="tilt-control" title="Pallet Angle (Q / E or Mouse Wheel)">
+          <span class="stat-label">TILT</span>
+          <button class="mini-btn" id="btnTiltCCW" type="button" aria-label="Tilt counter-clockwise">&minus;</button>
+          <span class="tilt-val" id="hudTilt">0&deg;</span>
+          <button class="mini-btn" id="btnTiltCW" type="button" aria-label="Tilt clockwise">+</button>
+        </div>
+      </div>
+
+      <div class="action-group">
+        <button class="primary-btn" id="btnAction" type="button">
+          <span id="btnActionLabel">RELEASE</span>
+          <kbd>SPACE</kbd>
+        </button>
+        <button class="secondary-btn" id="btnResetBall" type="button" title="Return sphere to chute (R)">
+          RESET <kbd>R</kbd>
+        </button>
+        <button class="secondary-btn" id="btnResetLayout" type="button" title="Reset pantograph position (Shift+R)">
+          ALIGN
+        </button>
+        <button class="secondary-btn toggle-on" id="btnGuide" type="button" title="Toggle blueprint guide (G)">
+          GUIDE <kbd>G</kbd>
+        </button>
+      </div>
+    </footer>
+
+    <!-- Compact Keyboard Legend -->
+    <div class="key-legend" aria-hidden="true">
+      <span><kbd>DRAG</kbd> / <kbd>WASD</kbd> Move Node</span>
+      <span><kbd>TAB</kbd> Switch A/B</span>
+      <span><kbd>Q</kbd><kbd>E</kbd> / <kbd>WHEEL</kbd> Tilt</span>
+      <span><kbd>SPACE</kbd> Release &middot; Pulse</span>
+    </div>
+
+    <!-- Victory / Caliber Complete Plaque -->
+    <div class="overlay-card hidden" id="winOverlay" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+      <div class="overlay-inner">
+        <div class="win-eyebrow" id="winCaliber">CALIBER I COMPLETE</div>
+        <h2 id="winTitle">ESCAPEMENT REGULATED</h2>
+        <div class="win-stars" id="winStars" aria-label="Stars earned"></div>
+        <div class="win-metrics">
+          <div><span class="metric-label">PINS</span><span class="metric-val" id="winPins">3/3</span></div>
+          <div><span class="metric-label">TICKS</span><span class="metric-val" id="winTicks">1</span></div>
+          <div><span class="metric-label">TIME</span><span class="metric-val" id="winTime">4.2s</span></div>
+        </div>
+        <div class="overlay-actions">
+          <button class="secondary-btn" id="btnReplay" type="button">REPLAY <kbd>R</kbd></button>
+          <button class="primary-btn" id="btnNextLevel" type="button">
+            <span id="btnNextLabel">NEXT CALIBER</span>
+            <kbd>SPACE</kbd>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/pantograph.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
