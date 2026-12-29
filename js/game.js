@@ -73,14 +73,25 @@
       this.elWaterVal = document.getElementById('hudWater');
       this.elTrace = document.getElementById('hudTrace');
       this.elAcc = document.getElementById('hudAcc');
+      this.elScore = document.getElementById('hudScore');
       this.elPins = document.getElementById('hudPins');
       this.elTicks = document.getElementById('hudTicks');
       this.elRatio = document.getElementById('hudRatio');
       this.elTilt = document.getElementById('hudTilt');
       this.elScaleSlider = document.getElementById('scaleSlider');
       this.elScaleVal = document.getElementById('hudScale');
+      this.elMusic = document.getElementById('btnMusic');
       this.elMute = document.getElementById('btnMute');
       this.elMuteIcon = document.getElementById('muteIcon');
+      this.elLevelsBtn = document.getElementById('btnLevels');
+      this.elPauseBtn = document.getElementById('btnPause');
+      this.elPauseOverlay = document.getElementById('pauseOverlay');
+      this.elPauseCaliber = document.getElementById('pauseCaliber');
+      this.elPauseMusicBtn = document.getElementById('pauseMusicBtn');
+      this.elPauseSfxBtn = document.getElementById('pauseSfxBtn');
+      this.elSelectOverlay = document.getElementById('levelSelectOverlay');
+      this.elSelectGrid = document.getElementById('levelSelectGrid');
+      this.elCatalogTotal = document.getElementById('catalogTotalScore');
       this.elNodeA = document.getElementById('btnNodeA');
       this.elNodeB = document.getElementById('btnNodeB');
       this.elNodeC = document.getElementById('btnNodeC');
@@ -232,6 +243,8 @@
         flightTime: 0,
       };
 
+      this.paused = false;
+      this.selectOpen = false;
       this.levelStartTime = this.ui.time;
       this._lastWaterWarnSec = null;
       this._lastClockWarnSec = null;
@@ -244,6 +257,8 @@
       this.ui.winShown = false;
       this.trajectoryDirty = true;
       this.elWinOverlay.classList.add('hidden');
+      if (this.elPauseOverlay) this.elPauseOverlay.classList.add('hidden');
+      if (this.elSelectOverlay) this.elSelectOverlay.classList.add('hidden');
       this._syncHUD();
     }
 
@@ -345,6 +360,84 @@
       this._syncHUD();
     }
 
+    togglePause(force) {
+      if (this.ui.winShown) return;
+      this.paused = force !== undefined ? force : !this.paused;
+      if (this.paused && this.selectOpen) {
+        this.selectOpen = false;
+        this.elSelectOverlay.classList.add('hidden');
+      }
+      if (this.elPauseOverlay) {
+        this.elPauseOverlay.classList.toggle('hidden', !this.paused);
+      }
+      if (this.elPauseCaliber) {
+        this.elPauseCaliber.textContent = this.state.level.caliber;
+      }
+      if (!this.paused) {
+        this.lastFrameTime = performance.now();
+      }
+      this._syncAudioButtons();
+    }
+
+    toggleLevelSelect(force) {
+      this.selectOpen = force !== undefined ? force : !this.selectOpen;
+      if (this.selectOpen) {
+        this.paused = true;
+        if (this.elPauseOverlay) this.elPauseOverlay.classList.add('hidden');
+        this._buildLevelSelectGrid();
+      } else {
+        this.paused = false;
+        this.lastFrameTime = performance.now();
+      }
+      if (this.elSelectOverlay) {
+        this.elSelectOverlay.classList.toggle('hidden', !this.selectOpen);
+      }
+    }
+
+    _buildLevelSelectGrid() {
+      if (!this.elSelectGrid) return;
+      let total = 0;
+      this.elSelectGrid.innerHTML = '';
+      this.levels.forEach((lvl, idx) => {
+        const pd = this.progress[lvl.id] || { stars: 0, bestScore: 0 };
+        total += pd.bestScore || 0;
+        const nodes = lvl.pantograph.fiveNode ? 5 : lvl.pantograph.fourNode ? 4 : lvl.pantograph.multiNode ? 3 : 2;
+        const stages = lvl.blueprintShapes ? lvl.blueprintShapes.length : 1;
+        const w = lvl.worldSize ? lvl.worldSize.w : 1280;
+        const h = lvl.worldSize ? lvl.worldSize.h : 720;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `level-card${idx === this.levelIndex ? ' active' : ''}${lvl.goldenTheme ? ' golden' : ''}`;
+        const starsHtml = [1, 2, 3].map((n) => `<span class="${n <= pd.stars ? 'lit' : ''}">&#9733;</span>`).join('');
+        btn.innerHTML = `
+          <span class="lc-roman">${lvl.roman}</span>
+          <span class="lc-title">${lvl.title}</span>
+          <span class="lc-meta">${nodes}-Node · ${stages} Stage${stages > 1 ? 's' : ''}</span>
+          <span class="lc-meta">${w}×${h}</span>
+          <span class="lc-stars">${starsHtml}</span>
+          <span class="lc-score">${pd.bestScore ? pd.bestScore.toLocaleString() + ' PTS' : (pd.grade ? 'GRADE ' + pd.grade : '—')}</span>
+        `;
+        btn.addEventListener('click', () => {
+          this.audio.unlock();
+          this.audio.playDetentUnlock();
+          this.loadLevel(idx, false);
+        });
+        this.elSelectGrid.appendChild(btn);
+      });
+      if (this.elCatalogTotal) {
+        this.elCatalogTotal.textContent = total.toLocaleString();
+      }
+    }
+
+    _syncAudioButtons() {
+      const musicOff = !this.audio.musicEnabled || this.audio.muted;
+      if (this.elMusic) this.elMusic.classList.toggle('muted', musicOff);
+      if (this.elMute) this.elMute.classList.toggle('muted', this.audio.muted);
+      if (this.elMuteIcon) this.elMuteIcon.innerHTML = this.audio.muted ? '&#128263;' : '&#9835;';
+      if (this.elPauseMusicBtn) this.elPauseMusicBtn.textContent = `MUSIC: ${this.audio.musicEnabled ? 'ON' : 'OFF'}`;
+      if (this.elPauseSfxBtn) this.elPauseSfxBtn.textContent = `SFX: ${this.audio.muted ? 'OFF' : 'ON'}`;
+    }
+
     _syncHUD() {
       const lvl = this.state.level;
       const p = this.state.pantograph;
@@ -358,8 +451,14 @@
       if (this.elAcc) {
         this.elAcc.textContent = this.state.tracer ? `${this.state.tracer.accuracy}%` : '—';
       }
+      if (this.elScore) {
+        const sc = this.state.tracer && this.state.tracer.getScore
+          ? this.state.tracer.getScore(this.state.pinsCollected)
+          : this.state.pinsCollected * 200;
+        this.elScore.textContent = sc.toLocaleString();
+      }
       this.elPins.textContent = `${this.state.pinsCollected}/${this.state.pins.length}`;
-      this.elTicks.textContent = String(this.attempts);
+      if (this.elTicks) this.elTicks.textContent = String(this.attempts);
       this.elRatio.textContent = p.getModeLabel();
 
       // Sync live SCALE ratio slider & readout
@@ -477,10 +576,37 @@
       });
       document.getElementById('btnNextLevel').addEventListener('click', () => this.nextLevel());
       this.elMute.addEventListener('click', () => {
-        const muted = this.audio.toggleMute();
-        this.elMute.classList.toggle('muted', muted);
-        this.elMuteIcon.innerHTML = muted ? '&#128263;' : '&#9835;';
+        this.audio.unlock();
+        this.audio.toggleMute();
+        this._syncAudioButtons();
       });
+      if (this.elMusic) {
+        this.elMusic.addEventListener('click', () => {
+          this.audio.unlock();
+          this.audio.toggleMusic();
+          this._syncAudioButtons();
+        });
+      }
+      if (this.elPauseBtn) this.elPauseBtn.addEventListener('click', () => this.togglePause());
+      if (this.elLevelsBtn) this.elLevelsBtn.addEventListener('click', () => this.toggleLevelSelect());
+      document.getElementById('btnResume').addEventListener('click', () => this.togglePause(false));
+      document.getElementById('btnPauseRestart').addEventListener('click', () => this.loadLevel(this.levelIndex, false));
+      document.getElementById('btnPauseLevels').addEventListener('click', () => this.toggleLevelSelect(true));
+      document.getElementById('btnCloseSelect').addEventListener('click', () => this.toggleLevelSelect(false));
+      if (this.elPauseMusicBtn) {
+        this.elPauseMusicBtn.addEventListener('click', () => {
+          this.audio.unlock();
+          this.audio.toggleMusic();
+          this._syncAudioButtons();
+        });
+      }
+      if (this.elPauseSfxBtn) {
+        this.elPauseSfxBtn.addEventListener('click', () => {
+          this.audio.unlock();
+          this.audio.toggleMute();
+          this._syncAudioButtons();
+        });
+      }
 
       // Mouse / Pointer dragging on the Two-Node Pantograph
       this.canvas.addEventListener('pointerdown', (e) => {
@@ -571,7 +697,21 @@
         }
         this.keys.add(k);
 
-        if (k === ' ' || k === 'enter') {
+        if (k === 'escape') {
+          if (this.selectOpen) this.toggleLevelSelect(false);
+          else this.togglePause();
+        } else if (k === 'p') {
+          this.togglePause();
+        } else if (k === 'l') {
+          this.toggleLevelSelect();
+        } else if (k === 'n') {
+          this.audio.unlock();
+          this.audio.toggleMusic();
+          this._syncAudioButtons();
+        } else if (this.paused || this.selectOpen) {
+          if (k === 'r') this.loadLevel(this.levelIndex, false);
+          return;
+        } else if (k === ' ' || k === 'enter') {
           this.launchOrPulse();
         } else if (k === 'tab') {
           const order = this.state.pantograph.fiveNode
@@ -603,9 +743,8 @@
           this.ui.showGuide = !this.ui.showGuide;
           this._syncHUD();
         } else if (k === 'm') {
-          const muted = this.audio.toggleMute();
-          this.elMute.classList.toggle('muted', muted);
-          this.elMuteIcon.innerHTML = muted ? '&#128263;' : '&#9835;';
+          this.audio.toggleMute();
+          this._syncAudioButtons();
         } else if (k >= '1' && k <= '5') {
           this.loadLevel(parseInt(k, 10) - 1, false);
         }
@@ -748,9 +887,17 @@
               : 1;
 
       const lvlId = this.state.level.id;
-      const prev = this.progress[lvlId] || { stars: 0 };
-      if (stars > prev.stars) {
-        this.progress[lvlId] = { stars, pins, accuracy: tr ? tr.accuracy : 100 };
+      const sc = tr && tr.getScore ? tr.getScore(pins) : pins * 300;
+      const gr = tr && tr.getGrade ? tr.getGrade() : 'A';
+      const prev = this.progress[lvlId] || { stars: 0, bestScore: 0 };
+      if (stars > prev.stars || sc > (prev.bestScore || 0)) {
+        this.progress[lvlId] = {
+          stars: Math.max(stars, prev.stars),
+          pins: Math.max(pins, prev.pins || 0),
+          accuracy: Math.max(tr ? tr.accuracy : 100, prev.accuracy || 0),
+          bestScore: Math.max(sc, prev.bestScore || 0),
+          grade: gr,
+        };
         this._saveProgress();
       }
 
@@ -977,6 +1124,14 @@
     _loop(now) {
       const dt = Math.min((now - this.lastFrameTime) / 1000, 0.045);
       this.lastFrameTime = now;
+
+      // Freeze simulation cleanly while Pause or Level Select overlay is open
+      if (this.paused || this.selectOpen) {
+        this.renderer.render(this.state, this.ui);
+        requestAnimationFrame((t) => this._loop(t));
+        return;
+      }
+
       this.ui.time += dt;
       this.ui.shake = Math.max(0, this.ui.shake - dt * 2.8);
 

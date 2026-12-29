@@ -377,9 +377,9 @@
         this._drawWaterSightGlass(ctx, state.water, this.worldW, this.worldH, ui.time);
       }
 
-      // 16b. Diegetic Progressive Objective Tracker for multi-blueprint calibers (Levels 2, 3 & 4)
+      // 16b. Diegetic Progressive Objective Tracker for multi-blueprint calibers (Levels 2, 3, 4 & 5)
       if (state.tracer && state.tracer.shapes) {
-        this._drawObjectiveTracker(ctx, state.tracer, state.pinsCollected, ui.time);
+        this._drawObjectiveTracker(ctx, state.tracer, state.pinsCollected, ui.time, !!(state.water && state.water.enabled));
       }
 
       // 16c. Unified Visual Warning Beacon (water surge, clock limit, active spring slip, submerged locks)
@@ -390,19 +390,30 @@
       if (ui.slipBanner) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, ui.slipBanner.life));
+        ctx.font = '700 10px "IBM Plex Mono", monospace';
+        const bw = Math.max(116, ctx.measureText(ui.slipBanner.text).width + 24);
         ctx.fillStyle = 'rgba(58, 16, 20, 0.9)';
-        this._roundRect(ctx, ui.slipBanner.x - 58, ui.slipBanner.y - 11, 116, 22, 4);
+        this._roundRect(ctx, ui.slipBanner.x - bw * 0.5, ui.slipBanner.y - 11, bw, 22, 4);
         ctx.fill();
         ctx.strokeStyle = '#ff9466';
         ctx.lineWidth = 1.4;
         ctx.stroke();
         ctx.fillStyle = '#ffe59c';
-        ctx.font = '700 10px "IBM Plex Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(ui.slipBanner.text, ui.slipBanner.x, ui.slipBanner.y + 0.5);
         ctx.restore();
       }
+
+      // 18. Subtle museum-grade radial vignette framing the pocket-watch movement
+      const vig = ctx.createRadialGradient(
+        this.worldW * 0.5, this.worldH * 0.5, Math.min(this.worldW, this.worldH) * 0.36,
+        this.worldW * 0.5, this.worldH * 0.5, Math.max(this.worldW, this.worldH) * 0.68
+      );
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, this.goldenTheme ? 'rgba(18, 10, 2, 0.34)' : 'rgba(2, 7, 14, 0.36)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, this.worldW, this.worldH);
 
       ctx.restore();
     }
@@ -1878,11 +1889,11 @@
       ctx.restore();
     }
 
-    /* Diegetic Progressive Objective Tracker plaque (top-right inside watch dial) */
-    _drawObjectiveTracker(ctx, mtr, bonusPins, time) {
-      const px = this.worldW - 285;
-      const py = 64;
+    /* Diegetic Progressive Objective Tracker plaque (auto-offsets clear of Sight-Glass water tube!) */
+    _drawObjectiveTracker(ctx, mtr, bonusPins, time, hasWater = false) {
       const pw = 216;
+      const px = this.worldW - (hasWater ? 326 : 285);
+      const py = 64;
       const rowH = 22;
       const ph = 46 + mtr.shapes.length * rowH + 22;
 

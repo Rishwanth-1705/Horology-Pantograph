@@ -48,21 +48,24 @@
           <span class="stat-label">ACC</span>
           <span class="stat-value" id="hudAcc">100%</span>
         </div>
-        <div class="stat-pill" title="Bonus Balance Pins collected">
+        <div class="stat-pill" title="Current caliber score">
+          <span class="stat-label">SCORE</span>
+          <span class="stat-value" id="hudScore">0</span>
+        </div>
+        <div class="stat-pill stat-hide-sm" title="Bonus Balance Pins collected">
           <span class="stat-label">PINS</span>
           <span class="stat-value" id="hudPins">0/3</span>
         </div>
-        <div class="stat-pill" title="Attempts on current caliber">
-          <span class="stat-label">TICKS</span>
-          <span class="stat-value" id="hudTicks">0</span>
-        </div>
-        <div class="stat-pill" title="Pantograph linkage ratio">
+        <div class="stat-pill stat-hide-sm" title="Pantograph linkage ratio">
           <span class="stat-label">RATIO</span>
           <span class="stat-value" id="hudRatio">1:1.6</span>
         </div>
-        <button class="icon-btn" id="btnMute" type="button" title="Toggle Audio (M)" aria-label="Toggle audio">
+        <button class="icon-btn" id="btnLevels" type="button" title="Level Selection (L)" aria-label="Open level select">&#9783;</button>
+        <button class="icon-btn" id="btnMusic" type="button" title="Toggle Background Music (N)" aria-label="Toggle music">&#9834;</button>
+        <button class="icon-btn" id="btnMute" type="button" title="Toggle Sound Effects (M)" aria-label="Toggle audio">
           <span id="muteIcon">&#9835;</span>
         </button>
+        <button class="icon-btn" id="btnPause" type="button" title="Pause Menu (P / Esc)" aria-label="Pause game">&#10074;&#10074;</button>
       </div>
     </header>
 
@@ -137,6 +140,35 @@
       <span><kbd>TAB</kbd> Switch A/B</span>
       <span><kbd>Q</kbd><kbd>E</kbd> / <kbd>WHEEL</kbd> Tilt</span>
       <span><kbd>SPACE</kbd> Release &middot; Pulse</span>
+    </div>
+
+    <!-- Pause Menu Overlay -->
+    <div class="overlay-card hidden" id="pauseOverlay" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <div class="overlay-inner">
+        <div class="win-eyebrow" id="pauseCaliber">CALIBER I</div>
+        <h2 id="pauseTitle">MOVEMENT PAUSED</h2>
+        <div class="pause-toggles">
+          <button class="secondary-btn" id="pauseMusicBtn" type="button">MUSIC: ON</button>
+          <button class="secondary-btn" id="pauseSfxBtn" type="button">SFX: ON</button>
+        </div>
+        <div class="pause-actions">
+          <button class="primary-btn" id="btnResume" type="button">RESUME <kbd>P</kbd></button>
+          <button class="secondary-btn" id="btnPauseRestart" type="button">RESTART <kbd>R</kbd></button>
+          <button class="secondary-btn" id="btnPauseLevels" type="button">LEVEL SELECT <kbd>L</kbd></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Selection Gallery Overlay -->
+    <div class="overlay-card hidden" id="levelSelectOverlay" role="dialog" aria-modal="true" aria-labelledby="selectTitle">
+      <div class="overlay-inner overlay-wide">
+        <div class="win-eyebrow">CALIBER CATALOG &middot; TOTAL <span id="catalogTotalScore">0</span> PTS</div>
+        <h2 id="selectTitle">SELECT MOVEMENT</h2>
+        <div class="level-grid" id="levelSelectGrid"></div>
+        <div class="overlay-actions">
+          <button class="secondary-btn" id="btnCloseSelect" type="button">CLOSE <kbd>ESC</kbd></button>
+        </div>
+      </div>
     </div>
 
     <!-- Victory / Caliber Complete Plaque -->

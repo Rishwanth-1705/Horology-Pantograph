@@ -4,6 +4,10 @@
     constructor() {
       this.ctx = null;
       this.muted = false;
+      this.musicEnabled = true;
+      this.musicTimer = null;
+      this.musicStep = 0;
+      this.musicMaster = null;
       this.lastTickAt = 0;
       this.tickParity = 0;
       this.lastDragClickAt = 0;
@@ -12,16 +16,96 @@
     }
 
     unlock() {
-      if (this.muted) return;
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
         this.ctx = new AC();
+        this.musicMaster = this.ctx.createGain();
+        this.musicMaster.gain.value = this.musicEnabled && !this.muted ? 0.55 : 0.0;
+        this.musicMaster.connect(this.ctx.destination);
         this._buildNoiseBuffer();
       }
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      if (this.musicEnabled && !this.muted && !this.musicTimer) {
+        this.startMusic();
+      }
+    }
+
+    toggleMusic() {
+      this.musicEnabled = !this.musicEnabled;
+      if (this.musicMaster && this.ctx) {
+        this.musicMaster.gain.setTargetAtTime(
+          this.musicEnabled && !this.muted ? 0.55 : 0.0,
+          this.ctx.currentTime,
+          0.12
+        );
+      }
+      if (this.musicEnabled && !this.muted && this.ctx && !this.musicTimer) {
+        this.startMusic();
+      }
+      return !this.musicEnabled;
+    }
+
+    startMusic() {
+      if (this.musicTimer || !this.ctx) return;
+      // Gentle antique D-minor clockwork music-box waltz (pure Web Audio, ~86 BPM)
+      const melody = [
+        293.66, 440.0, 523.25, 440.0, 587.33, 523.25,
+        349.23, 440.0, 523.25, 440.0, 392.0, 349.23,
+        261.63, 392.0, 440.0, 523.25, 440.0, 392.0,
+        220.0, 329.63, 440.0, 392.0, 349.23, 329.63,
+      ];
+      const bass = [146.83, 174.61, 130.81, 110.0];
+      const stepMs = 350;
+
+      const scheduleStep = () => {
+        if (!this.ctx || this.ctx.state !== 'running' || !this.musicEnabled || this.muted) return;
+        const now = this.ctx.currentTime;
+        const i = this.musicStep % melody.length;
+        const freq = melody[i];
+
+        // Delicate music-box celesta tine
+        const osc = this.ctx.createOscillator();
+        const over = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        over.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        over.frequency.setValueAtTime(freq * 2, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(i % 6 === 0 ? 0.042 : 0.028, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+        osc.connect(gain);
+        over.connect(gain);
+        gain.connect(this.musicMaster);
+        osc.start(now);
+        over.start(now);
+        osc.stop(now + 0.68);
+        over.stop(now + 0.42);
+
+        // Warm resonant bass pulse on downbeat of each 6-step bar
+        if (i % 6 === 0) {
+          const bf = bass[Math.floor(i / 6) % bass.length];
+          const bOsc = this.ctx.createOscillator();
+          const bGain = this.ctx.createGain();
+          bOsc.type = 'sine';
+          bOsc.frequency.setValueAtTime(bf, now);
+          bGain.gain.setValueAtTime(0.0001, now);
+          bGain.gain.linearRampToValueAtTime(0.048, now + 0.05);
+          bGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.85);
+          bOsc.connect(bGain);
+          bGain.connect(this.musicMaster);
+          bOsc.start(now);
+          bOsc.stop(now + 1.9);
+        }
+
+        this.musicStep++;
+      };
+
+      scheduleStep();
+      this.musicTimer = setInterval(scheduleStep, stepMs);
     }
 
     _buildNoiseBuffer() {
@@ -37,6 +121,13 @@
 
     toggleMute() {
       this.muted = !this.muted;
+      if (this.musicMaster && this.ctx) {
+        this.musicMaster.gain.setTargetAtTime(
+          this.musicEnabled && !this.muted ? 0.55 : 0.0,
+          this.ctx.currentTime,
+          0.08
+        );
+      }
       return this.muted;
     }
 
