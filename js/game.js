@@ -221,6 +221,9 @@
       };
 
       this.levelStartTime = this.ui.time;
+      this._lastWaterWarnSec = null;
+      this._lastClockWarnSec = null;
+      this.ui.slipBanner = null;
       this.ui.feedbackState = 'idle';
       this.ui.submergedNodes = { A: false, B: false, C: false, D: false };
       this.ui.completionAnim = 0;
@@ -235,7 +238,12 @@
     resetBall() {
       this.audio.unlock();
       this.audio.playRatchet(4);
-      this.loadLevel(this.levelIndex, true);
+      // After win, flood, or timeout, perform a full clean restart so nothing remains displaced
+      const fullRestart =
+        this.ui.winShown ||
+        (this.state.water && this.state.water.flooded) ||
+        this.state.timedOut;
+      this.loadLevel(this.levelIndex, !fullRestart);
     }
 
     resetLayout() {
@@ -440,7 +448,11 @@
         this.audio.playRatchet(8);
         this._syncHUD();
       });
-      document.getElementById('btnReplay').addEventListener('click', () => this.resetBall());
+      document.getElementById('btnReplay').addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.playDetentUnlock();
+        this.loadLevel(this.levelIndex, false);
+      });
       document.getElementById('btnNextLevel').addEventListener('click', () => this.nextLevel());
       this.elMute.addEventListener('click', () => {
         const muted = this.audio.toggleMute();
@@ -835,8 +847,16 @@
         w.surgeFlash = 1.0;
         this.ui.shake = Math.max(this.ui.shake, 0.45);
         this._spawnWaterSplash(w.currentY, 34);
-        this.audio.playSpring();
+        this.audio.playSplash(0.9);
         this.elObjective.textContent = `SURGE ${w.surgeCount}! Water level rising — pull a dry lower lever to drain!`;
+      } else {
+        const curSec = Math.ceil(w.nextSurgeIn);
+        if (curSec <= 3 && curSec !== this._lastWaterWarnSec) {
+          this._lastWaterWarnSec = curSec;
+          this.audio.playWarningBeep(curSec === 1);
+        } else if (curSec > 3) {
+          this._lastWaterWarnSec = null;
+        }
       }
 
       // Smooth damped water level rise / drain
@@ -850,7 +870,7 @@
         if (!lv.submerged && w.currentY <= lv.y + 8) {
           lv.submerged = true;
           lv.active = false;
-          this.audio.playBrassHit(0.6);
+          this.audio.playSplash(0.65);
           this._spawnSparks(lv.x, lv.y, '#9eeaff', 16, 130);
           this.elObjective.textContent = `${lv.label} submerged & disabled! Drain water to restore it.`;
         } else if (lv.submerged && w.currentY > lv.y + 14) {
@@ -909,6 +929,7 @@
       if (w.currentY <= w.criticalY) {
         w.flooded = true;
         this.ui.winShown = true;
+        this.audio.playFail();
         this.elWinCaliber.textContent = `CALIBER ${this.state.level.roman}`;
         this.elWinTitle.textContent = 'CHAMBER FLOODED';
         this.elWinStars.innerHTML = '<span>&#9733;</span><span>&#9733;</span><span>&#9733;</span>';
@@ -982,7 +1003,15 @@
         this.ui.feedbackState = trRes.state || 'idle';
         if (trRes.stageAdvanced) {
           this.audio.playDetentUnlock();
-          this._spawnSparks(outNode.x, outNode.y, '#5cf2b8', 24, 210);
+          this.audio.playPin(this.state.tracer.stageIndex + 1);
+          this._spawnSparks(outNode.x, outNode.y, '#5cf2b8', 28, 220);
+          this._spawnSparks(outNode.x, outNode.y, '#ffe59c', 18, 175);
+          this.ui.slipBanner = {
+            x: outNode.x,
+            y: outNode.y - 30,
+            text: `STAGE ${this.state.tracer.stageIndex} CLEAR!`,
+            life: 1.25,
+          };
           this.ui.shake = Math.max(this.ui.shake, 0.35);
           this._syncHUD();
         } else if (trRes.newlyLit > 0) {
@@ -1062,9 +1091,14 @@
         const secs = Math.ceil(this.state.timeRemaining);
         if (this.elTimerVal) this.elTimerVal.textContent = `${secs}s`;
         if (this.elTimerPill) this.elTimerPill.classList.toggle('timer-warn', secs <= 15);
+        if (this.state.timeRemaining <= 10 && secs > 0 && secs !== this._lastClockWarnSec) {
+          this._lastClockWarnSec = secs;
+          this.audio.playWarningBeep(secs <= 3);
+        }
         if (this.state.timeRemaining <= 0) {
           this.state.timedOut = true;
           this.ui.winShown = true;
+          this.audio.playFail();
           this.elWinCaliber.textContent = `CALIBER ${this.state.level.roman}`;
           this.elWinTitle.textContent = 'TIME EXPIRED';
           this.elWinStars.innerHTML = '<span>&#9733;</span><span>&#9733;</span><span>&#9733;</span>';

@@ -262,6 +262,74 @@
       osc.stop(now + 0.12);
     }
 
+    /* Water surge / lever submersion splash using filtered noise */
+    playSplash(intensity = 0.7) {
+      if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+      const now = this.ctx.currentTime;
+      if (!this.noiseBuffer) this._buildNoiseBuffer();
+      if (!this.noiseBuffer) return;
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.setValueAtTime(680, now);
+      filt.frequency.exponentialRampToValueAtTime(1950, now + 0.08);
+      filt.Q.value = 1.4;
+
+      const gain = this.ctx.createGain();
+      const vol = Math.min(0.14, Math.max(0.03, intensity * 0.12));
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+
+      src.connect(filt);
+      filt.connect(gain);
+      gain.connect(this.ctx.destination);
+      src.start(now);
+    }
+
+    /* Subtle brass warning chime for imminent water surge or low clock timer */
+    playWarningBeep(urgent = false) {
+      if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(urgent ? 980 : 740, now);
+      osc.frequency.exponentialRampToValueAtTime(urgent ? 880 : 680, now + 0.09);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(urgent ? 0.065 : 0.045, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    }
+
+    /* Deep descending clock-tower toll on flood or time expiry */
+    playFail() {
+      if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+      const now = this.ctx.currentTime;
+      [392.0, 311.13, 261.63].forEach((freq, i) => {
+        const t = now + i * 0.19;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.96, t + 0.55);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.085, t + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.62);
+      });
+    }
+
     /* Pocket-watch Westminster-inspired victory chime */
     playVictory() {
       if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
