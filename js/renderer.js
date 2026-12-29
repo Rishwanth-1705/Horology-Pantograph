@@ -214,6 +214,9 @@
       for (const bp of state.blueprints) {
         this._drawBlueprint(ctx, bp, ui.time);
       }
+      if (state.level.safeZones && state.level.safeZones.length) {
+        this._drawSafeZones(ctx, state.level.safeZones, state.pantograph.nodeA, ui.time);
+      }
       if (state.level.blueprintPads && state.level.blueprintPads.length) {
         // Dashed brass transfer rail connecting multiple miniature blueprint stations (I -> II -> III)
         ctx.save();
@@ -1925,13 +1928,14 @@
         ctx.fillText(`${pct}%`, px + pw - 12, ry + 3);
       });
 
-      // Live score footer
+      // Live score & precision combo multiplier footer
       const fy = py + ph - 11;
       const score = mtr.getScore ? mtr.getScore(bonusPins) : 0;
-      ctx.fillStyle = 'rgba(200, 245, 226, 0.86)';
+      const mult = mtr.getMultiplier ? mtr.getMultiplier() : 1.0;
+      ctx.fillStyle = mult > 1 ? '#5cf2b8' : 'rgba(200, 245, 226, 0.86)';
       ctx.font = '600 8.5px "IBM Plex Mono", monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`ACC ${mtr.accuracy}%`, px + 12, fy);
+      ctx.fillText(`ACC ${mtr.accuracy}%${mult > 1 ? ` · ×${mult.toFixed(1)}` : ''}`, px + 12, fy);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#ffe59c';
       ctx.fillText(`${score.toLocaleString()} PTS`, px + pw - 12, fy);
@@ -1978,6 +1982,31 @@
         y += 28;
       }
       ctx.restore();
+    }
+
+    /* Limited Safe Positioning Areas: shields Control Node A from recoil & boosts precision focus */
+    _drawSafeZones(ctx, zones, nodeA, time) {
+      for (const z of zones) {
+        const inside = Math.hypot(nodeA.x - z.x, nodeA.y - z.y) <= z.r;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.fillStyle = inside
+          ? `rgba(92, 242, 184, ${0.14 + Math.sin(time * 4) * 0.04})`
+          : 'rgba(92, 242, 184, 0.045)';
+        ctx.fill();
+        ctx.strokeStyle = inside ? '#5cf2b8' : 'rgba(92, 242, 184, 0.34)';
+        ctx.lineWidth = inside ? 2.2 : 1.2;
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = inside ? 'rgba(92, 242, 184, 0.92)' : 'rgba(92, 242, 184, 0.45)';
+        ctx.font = '700 7.5px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(inside ? 'SHIELDED' : z.label || 'SAFE', z.x, z.y - z.r - 5);
+        ctx.restore();
+      }
     }
 
     _drawPantograph(ctx, p, ui) {

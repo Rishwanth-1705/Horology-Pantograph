@@ -1025,15 +1025,24 @@
             this.audio.playRelease();
           }
 
-          const hit = hz.checkPantographCollision(this.state.pantograph, slipColliders);
+          const zones = this.state.level.safeZones || [];
+          const inSafe = zones.some((z) => Math.hypot(this.state.pantograph.nodeA.x - z.x, this.state.pantograph.nodeA.y - z.y) <= z.r);
+          const hit = hz.checkPantographCollision(this.state.pantograph, slipColliders, inSafe ? 0.35 : 1.0);
           if (hit) {
             this.audio.playSpring();
-            this.ui.shake = Math.max(this.ui.shake, 0.5);
-            this._spawnSparks(hit.x, hit.y, '#ff9466', 18, 220);
-            this._spawnSparks(hit.x, hit.y, '#ffe59c', 12, 160);
-            this.ui.slipBanner = { x: hit.x, y: hit.y - 26, text: 'SPRING SLIP!', life: 1.0 };
+            this.ui.shake = Math.max(this.ui.shake, inSafe ? 0.22 : 0.5);
+            this._spawnSparks(hit.x, hit.y, inSafe ? '#5cf2b8' : '#ff9466', inSafe ? 12 : 18, inSafe ? 150 : 220);
+            this._spawnSparks(hit.x, hit.y, '#ffe59c', 10, 150);
+            this.ui.slipBanner = {
+              x: hit.x,
+              y: hit.y - 26,
+              text: inSafe ? 'SAFE SHIELD!' : 'SPRING SLIP!',
+              life: 1.0,
+            };
             this.trajectoryDirty = true;
-            this.elObjective.textContent = `${hz.id} disrupted Node ${hit.which}! Re-align on the blueprint — progress kept.`;
+            this.elObjective.textContent = inSafe
+              ? `${hz.id} deflected by Safe Zone shield! Keep tracing cleanly.`
+              : `${hz.id} disrupted Node ${hit.which}! Re-align on the blueprint — progress kept.`;
           }
           if (hz.checkBallCollision(this.state.ball)) {
             this.audio.playSpring();

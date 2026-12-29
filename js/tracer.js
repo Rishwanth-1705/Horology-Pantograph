@@ -45,6 +45,9 @@
       this.accuracy = 100;
       this.onTargetSamples = 0;
       this.totalSamples = 0;
+      this.streak = 0;
+      this.maxStreak = 0;
+      this.precisionBonus = 0;
       this.completed = false;
       this.feedbackState = 'idle'; // 'idle' | 'perfect' | 'near' | 'off'
       this.lastDistB = 999;
@@ -112,6 +115,9 @@
       this.accuracy = 100;
       this.onTargetSamples = 0;
       this.totalSamples = 0;
+      this.streak = 0;
+      this.maxStreak = 0;
+      this.precisionBonus = 0;
       this.completed = false;
       this.feedbackState = 'idle';
       this.lastDistB = 999;
@@ -179,11 +185,20 @@
             this.strokeSegments.shift();
             this.strokeMiniSegments.shift();
           }
-          // Count accuracy sample while player is actively tracing around the shape
+          // Count accuracy sample & precision combo streak while tracing around the shape
           if (nearest.dist <= this.tolerance * 3.8) {
             this.totalSamples++;
-            if (state === 'perfect') this.onTargetSamples += 1.0;
-            else if (state === 'near') this.onTargetSamples += 0.45;
+            if (state === 'perfect') {
+              this.onTargetSamples += 1.0;
+              this.streak++;
+              if (this.streak > this.maxStreak) this.maxStreak = this.streak;
+              this.precisionBonus += this.getMultiplier() * 4;
+            } else if (state === 'near') {
+              this.onTargetSamples += 0.45;
+              this.streak = Math.max(0, this.streak - 1);
+            } else {
+              this.streak = 0;
+            }
             this.accuracy = Math.round((this.onTargetSamples / Math.max(1, this.totalSamples)) * 100);
           }
           this.lastSamplePos = { ax: nodeA.x, ay: nodeA.y, bx: nodeB.x, by: nodeB.y };
@@ -264,6 +279,12 @@
       return -1;
     }
 
+    getMultiplier() {
+      if (this.streak >= 24) return 2.0;
+      if (this.streak >= 10) return 1.5;
+      return 1.0;
+    }
+
     getGrade() {
       const a = this.accuracy;
       if (a >= 95) return 'S';
@@ -274,7 +295,7 @@
     }
 
     getScore(bonusPins = 0) {
-      return Math.round(this.coverage * 1000 + this.accuracy * 15 + bonusPins * 200);
+      return Math.round(this.coverage * 1000 + this.accuracy * 15 + this.precisionBonus + bonusPins * 200);
     }
 
     getStars(bonusPins = 0) {
@@ -366,6 +387,10 @@
       return this.active.getNextCornerIndex();
     }
 
+    getMultiplier() {
+      return this.active && this.active.getMultiplier ? this.active.getMultiplier() : 1.0;
+    }
+
     getGrade() {
       const a = this.accuracy;
       if (a >= 94) return 'S';
@@ -376,7 +401,8 @@
     }
 
     getScore(bonusPins = 0) {
-      return Math.round(this.coverage * 1500 + this.accuracy * 18 + bonusPins * 250 + this.shapes.length * 150);
+      const prec = this.shapes.reduce((s, sh) => s + (sh.precisionBonus || 0), 0);
+      return Math.round(this.coverage * 1500 + this.accuracy * 18 + prec + bonusPins * 250 + this.shapes.length * 150);
     }
 
     getStars(bonusPins = 0) {

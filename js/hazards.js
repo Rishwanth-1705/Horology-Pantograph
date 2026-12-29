@@ -96,7 +96,7 @@
     }
 
     /* Check & apply fair mechanical disruption against linked pantograph nodes */
-    checkPantographCollision(pantograph, colliders) {
+    checkPantographCollision(pantograph, colliders, recoilMult = 1.0) {
       if (this.hitCooldown > 0) return null;
       // Only disrupt actively during slip (and soft bump on close direct rest touch)
       const activePower = this.phase === 'slip' ? 1.0 : this.phase === 'warn' ? 0.55 : 0.35;
@@ -128,7 +128,7 @@
                   ? 1 / pantograph.getMidRatio2()
                   : 1 / pantograph.ratio;
 
-          const kick = this.disruptStrength * activePower;
+          const kick = this.disruptStrength * activePower * recoilMult;
           const shiftAX = nx * kick * ratioScale;
           const shiftAY = ny * kick * ratioScale;
 
