@@ -20,6 +20,7 @@
         showGuide: true,
         hasInteracted: false,
         feedbackState: 'idle',
+        completionAnim: 0, // 0..1 celebratory animation progress before victory screen opens
         time: 0,
         shake: 0,
         trail: [],
@@ -27,6 +28,7 @@
         trajectory: [],
         winShown: false,
       };
+      this.pendingWin = null;
 
       this.keys = new Set();
       this.attempts = 0;
@@ -168,6 +170,8 @@
 
       this.levelStartTime = this.ui.time;
       this.ui.feedbackState = 'idle';
+      this.ui.completionAnim = 0;
+      this.pendingWin = null;
       this.ui.trail = [];
       this.ui.winShown = false;
       this.trajectoryDirty = true;
@@ -499,15 +503,39 @@
       }
     }
 
+    _startCompletionSequence(reason = 'trace') {
+      if (this.pendingWin || this.ui.winShown) return;
+      this.audio.playVictory();
+      this.ui.shake = Math.max(this.ui.shake, 0.55);
+
+      const tr = this.state.tracer;
+      const cx = reason === 'trace' && tr ? tr.wallCenter.x : this.state.goal.x;
+      const cy = reason === 'trace' && tr ? tr.wallCenter.y : this.state.goal.y;
+      this._spawnSparks(cx, cy, '#ffd978', 36, 260);
+      this._spawnSparks(cx, cy, '#5cf2b8', 24, 210);
+
+      // Fountain sparks at every corner pin of the engraved blueprint!
+      if (reason === 'trace' && tr) {
+        for (const v of tr.wallVerts) {
+          this._spawnSparks(v.x, v.y, '#ffe59c', 16, 185);
+        }
+        for (const v of tr.miniVerts) {
+          this._spawnSparks(v.x, v.y, '#5cf2b8', 10, 120);
+        }
+      }
+
+      this.pendingWin = {
+        reason,
+        elapsed: 0,
+        duration: reason === 'trace' ? 1.15 : 0.75,
+      };
+      this.ui.completionAnim = 0.01;
+    }
+
     _showVictory(reason = 'trace') {
       if (this.ui.winShown) return;
       this.ui.winShown = true;
-      this.audio.playVictory();
-      const burstX = reason === 'trace' && this.state.tracer ? this.state.tracer.wallCenter.x : this.state.goal.x;
-      const burstY = reason === 'trace' && this.state.tracer ? this.state.tracer.wallCenter.y : this.state.goal.y;
-      this._spawnSparks(burstX, burstY, '#ffd978', 42, 290);
-      this._spawnSparks(burstX, burstY, '#5cf2b8', 26, 230);
-
+      this.pendingWin = null;
       const tr = this.state.tracer;
       const pins = this.state.pinsCollected;
       const totalPins = this.state.pins.length;
@@ -587,7 +615,7 @@
             this._syncHUD();
             break;
           case 'goal':
-            this._showVictory('goal');
+            this._startCompletionSequence('goal');
             break;
           case 'out':
             this.audio.playBrassHit(0.45);
@@ -668,7 +696,16 @@
           }
         }
         if (trRes.completedNow) {
-          this._showVictory('trace');
+          this._startCompletionSequence('trace');
+        }
+      }
+
+      // Advance celebratory completion animation before smoothly revealing Victory Screen
+      if (this.pendingWin) {
+        this.pendingWin.elapsed += dt;
+        this.ui.completionAnim = Math.min(1, this.pendingWin.elapsed / this.pendingWin.duration);
+        if (this.pendingWin.elapsed >= this.pendingWin.duration) {
+          this._showVictory(this.pendingWin.reason);
         }
       }
 

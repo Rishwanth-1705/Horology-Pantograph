@@ -114,10 +114,11 @@
       this.maxTracePoints = 96;
       this.traceTimer = 0;
 
-      // Visual pulses & collision feedback
+      // Visual pulses & collision/limit feedback
       this.pulseA = 0;
       this.pulseB = 0;
       this.ratioPulse = 0;
+      this.limitFlash = 0; // 0..1 when pressing against movement limits (boundsA/boundsB/arm reach)
       this.lastBump = null; // { which, x, y, nx, ny, life }
       this.lastBumpCooldown = 0;
 
@@ -146,7 +147,7 @@
       this.angleB = this.baseAngleB;
       this.velA.x = this.velA.y = 0;
       this.velB.x = this.velB.y = 0;
-      this.pulseA = this.pulseB = this.ratioPulse = 0;
+      this.pulseA = this.pulseB = this.ratioPulse = this.limitFlash = 0;
       this.lastBump = null;
       this.clearTrace();
       this.syncFromA();
@@ -253,6 +254,9 @@
     /* Smooth damped targets (used by mouse drag & keyboard steering) */
     setTargetA(ax, ay) {
       const c = this._constrainNodeA(ax, ay, this.targetRatio);
+      if (Math.hypot(c.x - ax, c.y - ay) > 4) {
+        this.limitFlash = Math.min(1, this.limitFlash + 0.35);
+      }
       this.targetA.x = c.x;
       this.targetA.y = c.y;
     }
@@ -304,6 +308,12 @@
       const candX = this.nodeA.x + (this.targetA.x - this.nodeA.x) * posBlend;
       const candY = this.nodeA.y + (this.targetA.y - this.nodeA.y) * posBlend;
       const c = this._constrainNodeA(candX, candY, this.ratio);
+      const hitLimit = Math.hypot(c.x - candX, c.y - candY) > 0.85;
+      if (hitLimit) {
+        this.limitFlash = Math.min(1, this.limitFlash + safeDt * 6);
+      } else {
+        this.limitFlash = Math.max(0, this.limitFlash - safeDt * 3.2);
+      }
       this.nodeA.x = c.x;
       this.nodeA.y = c.y;
       this.syncFromA();

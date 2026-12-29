@@ -215,6 +215,9 @@
       // 3b. Target Engraving Outline & Live Drawing Progress on the Giant Walls
       if (state.tracer) {
         this._drawGiantBlueprintShape(ctx, state.tracer, state.pantograph, ui.time);
+        if (ui.completionAnim > 0) {
+          this._drawCompletionAnimation(ctx, state.tracer, ui.completionAnim, ui.time);
+        }
       }
 
       // 4. Detent-to-Gate blueprint wire links
@@ -958,7 +961,7 @@
 
       // Miniature target outline inside Blueprint Pad (mirrors Giant Wall target!)
       if (state.tracer) {
-        this._drawMiniBlueprintShape(ctx, state.tracer, time);
+        this._drawMiniBlueprintShape(ctx, state.tracer, time, !!pad.showGhostTracer);
       } else if (pad.targetA) {
         const tx = pad.targetA.x;
         const ty = pad.targetA.y;
@@ -979,11 +982,34 @@
       }
       ctx.restore();
 
-      // Brass-trimmed blueprint border & corner thumbtacks
+      // Brass-trimmed blueprint border & visible movement-limit boundary flash
       this._roundRect(ctx, pad.x, pad.y, pad.w, pad.h, 8);
-      ctx.strokeStyle = 'rgba(116, 212, 247, 0.45)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = p.limitFlash > 0.05
+        ? `rgba(255, 200, 102, ${0.55 + p.limitFlash * 0.45})`
+        : 'rgba(116, 212, 247, 0.45)';
+      ctx.lineWidth = p.limitFlash > 0.05 ? 2.4 : 1.5;
       ctx.stroke();
+
+      // Visible inner movement-limit frame matching boundsA
+      if (p.boundsA) {
+        const bx = p.boundsA.xMin;
+        const by = p.boundsA.yMin;
+        const bw = p.boundsA.xMax - p.boundsA.xMin;
+        const bh = p.boundsA.yMax - p.boundsA.yMin;
+        const insidePad =
+          bx >= pad.x - 10 && by >= pad.y - 10 && bx + bw <= pad.x + pad.w + 10 && by + bh <= pad.y + pad.h + 10;
+        if (insidePad) {
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = p.limitFlash > 0.05
+            ? `rgba(255, 198, 96, ${0.5 + p.limitFlash * 0.5})`
+            : 'rgba(243, 215, 150, 0.28)';
+          ctx.lineWidth = p.limitFlash > 0.05 ? 1.8 : 1.0;
+          ctx.strokeRect(bx, by, bw, bh);
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+      }
 
       this._drawScrew(ctx, pad.x + 11, pad.y + 11, 3.6, 0.4);
       this._drawScrew(ctx, pad.x + pad.w - 11, pad.y + 11, 3.6, 1.3);
@@ -1010,7 +1036,7 @@
       return `rgba(116, 212, 247, ${alpha})`;
     }
 
-    _drawMiniBlueprintShape(ctx, tr, time) {
+    _drawMiniBlueprintShape(ctx, tr, time, showGhost = false) {
       const verts = tr.miniVerts;
       const nextIdx = tr.getNextCornerIndex();
 
@@ -1078,6 +1104,27 @@
         ctx.textBaseline = 'middle';
         ctx.fillText(String(i + 1), v.x, v.y + 0.5);
       });
+
+      // Beginner-friendly animated ghost tracer dot looping 1 → 2 → 3 → 1 before tracing starts
+      if (showGhost && tr.coverage === 0 && !tr.completed && verts.length >= 2) {
+        const edgeCount = tr.closed ? verts.length : verts.length - 1;
+        const cycle = (time * 0.65) % edgeCount;
+        const ei = Math.floor(cycle);
+        const f = cycle - ei;
+        const a = verts[ei];
+        const b = verts[(ei + 1) % verts.length];
+        const gx = a.x + (b.x - a.x) * f;
+        const gy = a.y + (b.y - a.y) * f;
+
+        ctx.beginPath();
+        ctx.arc(gx, gy, 8, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(92, 242, 184, 0.25)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(gx, gy, 3.8, 0, Math.PI * 2);
+        ctx.fillStyle = '#c8ffea';
+        ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -1214,6 +1261,66 @@
       ctx.fillStyle = 'rgba(243, 215, 150, 0.72)';
       ctx.font = '600 8.5px "IBM Plex Mono", monospace';
       ctx.fillText(tr.name, c.x, c.y + ringR + 14);
+
+      ctx.restore();
+    }
+
+    /* Celebratory shockwave & shimmering engraving banner before the Victory Screen opens */
+    _drawCompletionAnimation(ctx, tr, progress, time) {
+      const p = Math.min(1, progress);
+      const easeOut = 1 - Math.pow(1 - p, 3);
+      const c = tr.wallCenter;
+
+      ctx.save();
+      // Two expanding golden & emerald brass shockwave rings
+      const r1 = 26 + easeOut * 165;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r1, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 226, 145, ${(1 - p) * 0.9})`;
+      ctx.lineWidth = 4.5 * (1 - p * 0.6);
+      ctx.stroke();
+
+      if (p > 0.14) {
+        const p2 = Math.min(1, (p - 0.14) / 0.86);
+        const r2 = 20 + (1 - Math.pow(1 - p2, 3)) * 135;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r2, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(92, 242, 184, ${(1 - p2) * 0.8})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      // Rotating star burst glow inside the completed engraving
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(time * 2.2);
+      for (let i = 0; i < 8; i++) {
+        ctx.rotate(Math.PI / 4);
+        ctx.beginPath();
+        ctx.moveTo(30, 0);
+        ctx.lineTo(48 + Math.sin(p * Math.PI) * 32, 0);
+        ctx.strokeStyle = `rgba(255, 236, 175, ${(1 - p * 0.7) * 0.75})`;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Rising diegetic banner
+      const lift = easeOut * 58;
+      const alpha = p < 0.2 ? p / 0.2 : p > 0.85 ? (1 - p) / 0.15 : 1;
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.fillStyle = 'rgba(10, 22, 34, 0.9)';
+      this._roundRect(ctx, c.x - 108, c.y - 54 - lift, 216, 30, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#5cf2b8';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffe59c';
+      ctx.font = '700 12px Cinzel, Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ENGRAVING COMPLETE', c.x, c.y - 39 - lift);
 
       ctx.restore();
     }
