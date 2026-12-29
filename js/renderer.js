@@ -281,6 +281,17 @@
           ctx.restore();
         }
         this._drawGear(ctx, g.x, g.y, g.r, g.teeth, g.angle, g.color, g.spokes || 5, 1, true, g.omega);
+        if (g.hazard) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(g.x, g.y, g.r + 9, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(255, 178, 92, ${0.28 + Math.sin(ui.time * 6) * 0.14})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([7, 7]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
       }
 
       // 7. Coiled Hairspring Bumpers
@@ -344,7 +355,12 @@
         this._drawWaterSightGlass(ctx, state.water, this.worldW, this.worldH, ui.time);
       }
 
-      // 16. Brass spark / ruby glint / victory particles + disruption popup
+      // 16b. Diegetic Progressive Objective Tracker for multi-blueprint calibers (Levels 2 & 3)
+      if (state.tracer && state.tracer.shapes) {
+        this._drawObjectiveTracker(ctx, state.tracer, state.pinsCollected, ui.time);
+      }
+
+      // 17. Victory/slip popup
       this._drawParticles(ctx, ui.particles);
       if (ui.slipBanner) {
         ctx.save();
@@ -1833,6 +1849,84 @@
       ctx.fillStyle = warn ? '#ff9eb0' : '#c6f1ff';
       ctx.font = '700 10px "IBM Plex Mono", monospace';
       ctx.fillText(`${Math.round(pct * 100)}%`, gx + gw * 0.5, gy + gh + 26);
+
+      ctx.restore();
+    }
+
+    /* Diegetic Progressive Objective Tracker plaque (top-right inside watch dial) */
+    _drawObjectiveTracker(ctx, mtr, bonusPins, time) {
+      const px = this.worldW - 285;
+      const py = 64;
+      const pw = 216;
+      const rowH = 22;
+      const ph = 46 + mtr.shapes.length * rowH + 22;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      this._roundRect(ctx, px + 3, py + 4, pw, ph, 7);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(9, 20, 32, 0.88)';
+      this._roundRect(ctx, px, py, pw, ph, 7);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(243, 215, 150, 0.45)';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+
+      // Header + live Grade badge
+      ctx.fillStyle = '#f3d796';
+      ctx.font = '700 9px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('OBJECTIVES TRACKER', px + 12, py + 17);
+
+      const grade = mtr.getGrade ? mtr.getGrade() : 'A';
+      ctx.fillStyle = grade === 'S' ? '#5cf2b8' : '#ffe59c';
+      ctx.textAlign = 'right';
+      ctx.fillText(`GRADE ${grade}`, px + pw - 12, py + 17);
+
+      // Overall progress bar
+      const barW = pw - 24;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+      this._roundRect(ctx, px + 12, py + 26, barW, 6, 3);
+      ctx.fill();
+      ctx.fillStyle = mtr.completed ? '#5cf2b8' : '#f3d796';
+      this._roundRect(ctx, px + 12, py + 26, Math.max(4, barW * mtr.coverage), 6, 3);
+      ctx.fill();
+
+      // Per-blueprint stage checklist rows
+      const romans = ['I', 'II', 'III', 'IV'];
+      mtr.shapes.forEach((sh, i) => {
+        const ry = py + 48 + i * rowH;
+        const active = i === mtr.stageIndex && !mtr.completed;
+        const done = sh.completed;
+        const pct = Math.round(sh.coverage * 100);
+
+        if (active) {
+          ctx.fillStyle = `rgba(116, 212, 247, ${0.12 + Math.sin(time * 4) * 0.04})`;
+          this._roundRect(ctx, px + 8, ry - 10, pw - 16, rowH - 2, 4);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = done ? '#5cf2b8' : active ? '#c8f1ff' : 'rgba(180, 200, 220, 0.55)';
+        ctx.font = active || done ? '700 9px "IBM Plex Mono", monospace' : '500 9px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'left';
+        const marker = done ? '✓' : active ? '▸' : '○';
+        ctx.fillText(`${marker} ${romans[i] || i + 1}. ${sh.name}`, px + 12, ry + 3);
+
+        ctx.textAlign = 'right';
+        ctx.fillText(`${pct}%`, px + pw - 12, ry + 3);
+      });
+
+      // Live score footer
+      const fy = py + ph - 11;
+      const score = mtr.getScore ? mtr.getScore(bonusPins) : 0;
+      ctx.fillStyle = 'rgba(200, 245, 226, 0.86)';
+      ctx.font = '600 8.5px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`ACC ${mtr.accuracy}%`, px + 12, fy);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffe59c';
+      ctx.fillText(`${score.toLocaleString()} PTS`, px + pw - 12, fy);
 
       ctx.restore();
     }

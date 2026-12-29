@@ -264,6 +264,19 @@
       return -1;
     }
 
+    getGrade() {
+      const a = this.accuracy;
+      if (a >= 95) return 'S';
+      if (a >= 88) return 'A';
+      if (a >= 75) return 'B';
+      if (a >= 60) return 'C';
+      return 'D';
+    }
+
+    getScore(bonusPins = 0) {
+      return Math.round(this.coverage * 1000 + this.accuracy * 15 + bonusPins * 200);
+    }
+
     getStars(bonusPins = 0) {
       if (!this.completed) return 0;
       if (this.accuracy >= 88 || bonusPins >= 2) return 3;
@@ -351,6 +364,19 @@
 
     getNextCornerIndex() {
       return this.active.getNextCornerIndex();
+    }
+
+    getGrade() {
+      const a = this.accuracy;
+      if (a >= 94) return 'S';
+      if (a >= 86) return 'A';
+      if (a >= 74) return 'B';
+      if (a >= 58) return 'C';
+      return 'D';
+    }
+
+    getScore(bonusPins = 0) {
+      return Math.round(this.coverage * 1500 + this.accuracy * 18 + bonusPins * 250 + this.shapes.length * 150);
     }
 
     getStars(bonusPins = 0) {

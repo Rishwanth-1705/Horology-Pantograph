@@ -377,10 +377,10 @@
         { id: 'D3', x: 1045, y: 495, r: 22, acceptsPallet: true, triggered: false, gateIds: ['G3'], label: 'DETENT III' },
       ],
       gears: [
-        // Moving planetary gear #1 (slides horizontally along brass track!)
-        { x: 880, y: 575, r: 62, teeth: 16, omega: 2.1, moveX: 95, moveY: 0, moveSpeed: 0.9, movePhase: 0, grip: 0.36, launchBoost: 300, color: 'brass', spokes: 5 },
-        // Moving planetary gear #2 (slides vertically along brass track!)
-        { x: 1320, y: 590, r: 58, teeth: 14, omega: -2.4, moveX: 0, moveY: 72, moveSpeed: 1.05, movePhase: 1.6, grip: 0.35, launchBoost: 290, color: 'steel', spokes: 5 },
+        // Balanced moving planetary gear #1 (slides horizontally along brass rail track!)
+        { x: 880, y: 575, r: 62, teeth: 16, omega: 1.95, moveX: 88, moveY: 0, moveSpeed: 0.78, movePhase: 0, grip: 0.36, launchBoost: 300, color: 'brass', spokes: 5, hazard: true },
+        // Balanced moving planetary gear #2 (slides vertically along brass rail track!)
+        { x: 1320, y: 590, r: 58, teeth: 14, omega: -2.2, moveX: 0, moveY: 66, moveSpeed: 0.9, movePhase: 1.6, grip: 0.35, launchBoost: 290, color: 'steel', spokes: 5, hazard: true },
         // Interlocking fixed clockwork train
         { x: 265, y: 745, r: 78, teeth: 20, omega: -1.65, grip: 0.34, launchBoost: 280, color: 'steel', spokes: 6 },
         { x: 1015, y: 735, r: 84, teeth: 22, omega: 1.5, grip: 0.34, launchBoost: 310, color: 'brass', spokes: 6 },
@@ -403,11 +403,11 @@
           x1: 685, y1: 500,
           x2: 1015, y2: 500,
           r: 22,
-          restDuration: 2.1,
+          restDuration: 2.3,
           warnDuration: 0.95,
-          slipDuration: 0.84,
-          rewindDuration: 1.65,
-          disruptStrength: 54,
+          slipDuration: 0.88,
+          rewindDuration: 1.7,
+          disruptStrength: 46,
           phaseOffset: 0.5,
         },
       ],

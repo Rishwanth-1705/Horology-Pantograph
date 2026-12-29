@@ -90,6 +90,8 @@
       this.elWinCaliber = document.getElementById('winCaliber');
       this.elWinTitle = document.getElementById('winTitle');
       this.elWinStars = document.getElementById('winStars');
+      this.elWinGrade = document.getElementById('winGrade');
+      this.elWinScore = document.getElementById('winScore');
       this.elWinTrace = document.getElementById('winTrace');
       this.elWinPins = document.getElementById('winPins');
       this.elWinTime = document.getElementById('winTime');
@@ -208,6 +210,7 @@
         goal: { ...lvl.goal },
         pantograph,
         tracer,
+        simClock: 0,
         flightTime: 0,
       };
 
@@ -684,6 +687,13 @@
       this.elWinStars.innerHTML = [1, 2, 3]
         .map((n) => `<span class="${n <= stars ? 'star-lit' : ''}">&#9733;</span>`)
         .join('');
+      if (this.elWinGrade) {
+        this.elWinGrade.textContent = tr && tr.getGrade ? tr.getGrade() : 'A';
+      }
+      if (this.elWinScore) {
+        const sc = tr && tr.getScore ? tr.getScore(pins) : pins * 300;
+        this.elWinScore.textContent = `${sc.toLocaleString()} PTS`;
+      }
       if (this.elWinTrace) {
         this.elWinTrace.textContent = tr ? `${Math.round(tr.coverage * 100)}%` : '—';
       }

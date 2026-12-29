@@ -623,8 +623,40 @@ kbd {
 .win-stars {
   font-size: 28px;
   letter-spacing: 0.22em;
-  margin-bottom: 16px;
+  margin-bottom: 10px;
   color: rgba(255, 255, 255, 0.18);
+}
+
+.win-score-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(8, 22, 34, 0.8);
+  border: 1px solid rgba(243, 215, 150, 0.35);
+}
+
+.win-grade {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  color: #0b1b26;
+  background: linear-gradient(135deg, #fff0b8, #d4a144);
+  box-shadow: 0 0 10px rgba(243, 215, 150, 0.5);
+}
+
+.win-score {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: #c8f7e4;
 }
 
 .win-stars .star-lit {
