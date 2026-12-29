@@ -205,12 +205,33 @@
         this._drawGear(ctx, dg.x, dg.y, dg.r, dg.teeth, dg.angle, dg.color, 6, dg.alpha, false);
       }
 
-      // 3. Miniature cyanotype blueprint schematics & interactive Blueprint Control Pad under Node A
+      // 3. Miniature cyanotype blueprint schematics & interactive Blueprint Control Pad(s) under Node A
       for (const bp of state.blueprints) {
         this._drawBlueprint(ctx, bp, ui.time);
       }
-      if (state.level.blueprintPad) {
-        this._drawBlueprintPad(ctx, state.level.blueprintPad, state, ui.time);
+      if (state.level.blueprintPads && state.level.blueprintPads.length) {
+        // Dashed brass transfer rail connecting multiple miniature blueprint stations (I -> II -> III)
+        ctx.save();
+        ctx.strokeStyle = 'rgba(243, 215, 150, 0.28)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        state.level.blueprintPads.forEach((pd, i) => {
+          const cx = pd.x + pd.w * 0.5;
+          const cy = pd.y + pd.h * 0.5;
+          if (i === 0) ctx.moveTo(cx, cy);
+          else ctx.lineTo(cx, cy);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        state.level.blueprintPads.forEach((pd, idx) => {
+          const activeStage = state.tracer && state.tracer.shapes ? state.tracer.stageIndex : 0;
+          this._drawBlueprintPad(ctx, pd, state, ui.time, idx, activeStage);
+        });
+      } else if (state.level.blueprintPad) {
+        this._drawBlueprintPad(ctx, state.level.blueprintPad, state, ui.time, -1, 0);
       }
 
       // 3b. Target Engraving Outline & Live Drawing Progress on the Giant Walls
@@ -241,8 +262,24 @@
         this._drawTrajectory(ctx, ui.trajectory, ui.time);
       }
 
-      // 6. Interactive powered gears
+      // 6. Interactive powered & translating planetary gears (with recessed brass rail tracks!)
       for (const g of state.gears) {
+        if (g.moveX || g.moveY) {
+          const bx = g.baseX !== undefined ? g.baseX : g.x;
+          const by = g.baseY !== undefined ? g.baseY : g.y;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(207, 162, 82, 0.34)';
+          ctx.lineWidth = 8;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(bx - (g.moveX || 0), by - (g.moveY || 0));
+          ctx.lineTo(bx + (g.moveX || 0), by + (g.moveY || 0));
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(10, 20, 30, 0.65)';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.restore();
+        }
         this._drawGear(ctx, g.x, g.y, g.r, g.teeth, g.angle, g.color, g.spokes || 5, 1, true, g.omega);
       }
 
@@ -948,8 +985,11 @@
     }
 
     /* Interactive Miniature Blueprint Drafting Pad directly beneath Control Node A */
-    _drawBlueprintPad(ctx, pad, state, time) {
+    _drawBlueprintPad(ctx, pad, state, time, padIdx = -1, activeStage = 0) {
       const p = state.pantograph;
+      const isMultiPad = padIdx >= 0;
+      const isActivePad = !isMultiPad || padIdx === activeStage;
+      const isDonePad = isMultiPad && padIdx < activeStage;
       ctx.save();
 
       // Soft blueprint table drop shadow
@@ -959,8 +999,8 @@
 
       // Deep cyanotype drafting surface
       const bg = ctx.createLinearGradient(pad.x, pad.y, pad.x + pad.w, pad.y + pad.h);
-      bg.addColorStop(0, 'rgba(11, 48, 82, 0.72)');
-      bg.addColorStop(1, 'rgba(7, 31, 56, 0.68)');
+      bg.addColorStop(0, isDonePad ? 'rgba(12, 62, 52, 0.72)' : 'rgba(11, 48, 82, 0.74)');
+      bg.addColorStop(1, isDonePad ? 'rgba(8, 36, 30, 0.68)' : 'rgba(7, 31, 56, 0.7)');
       this._roundRect(ctx, pad.x, pad.y, pad.w, pad.h, 8);
       ctx.fillStyle = bg;
       ctx.fill();
@@ -1005,14 +1045,25 @@
 
       // Miniature target outline(s) inside Blueprint Pad
       if (state.tracer) {
-        if (state.tracer.shapes) {
-          state.tracer.shapes.forEach((sh, idx) => {
-            if (idx !== state.tracer.stageIndex) {
-              this._drawGhostMiniShape(ctx, sh, idx < state.tracer.stageIndex);
+        if (isMultiPad && state.tracer.shapes) {
+          const sh = state.tracer.shapes[padIdx];
+          if (sh) {
+            if (padIdx === activeStage) {
+              this._drawMiniBlueprintShape(ctx, state.tracer, time, !!pad.showGhostTracer);
+            } else {
+              this._drawGhostMiniShape(ctx, sh, padIdx < activeStage);
             }
-          });
+          }
+        } else {
+          if (state.tracer.shapes) {
+            state.tracer.shapes.forEach((sh, idx) => {
+              if (idx !== state.tracer.stageIndex) {
+                this._drawGhostMiniShape(ctx, sh, idx < state.tracer.stageIndex);
+              }
+            });
+          }
+          this._drawMiniBlueprintShape(ctx, state.tracer, time, !!pad.showGhostTracer);
         }
-        this._drawMiniBlueprintShape(ctx, state.tracer, time, !!pad.showGhostTracer);
       } else if (pad.targetA) {
         const tx = pad.targetA.x;
         const ty = pad.targetA.y;
@@ -1035,10 +1086,14 @@
 
       // Brass-trimmed blueprint border & visible movement-limit boundary flash
       this._roundRect(ctx, pad.x, pad.y, pad.w, pad.h, 8);
-      ctx.strokeStyle = p.limitFlash > 0.05
-        ? `rgba(255, 200, 102, ${0.55 + p.limitFlash * 0.45})`
-        : 'rgba(116, 212, 247, 0.45)';
-      ctx.lineWidth = p.limitFlash > 0.05 ? 2.4 : 1.5;
+      ctx.strokeStyle = isDonePad
+        ? 'rgba(92, 242, 184, 0.72)'
+        : isActivePad && p.limitFlash > 0.05
+          ? `rgba(255, 200, 102, ${0.55 + p.limitFlash * 0.45})`
+          : isActivePad
+            ? 'rgba(116, 212, 247, 0.58)'
+            : 'rgba(116, 212, 247, 0.25)';
+      ctx.lineWidth = isActivePad ? (p.limitFlash > 0.05 ? 2.4 : 1.7) : 1.1;
       ctx.stroke();
 
       // Visible inner movement-limit frame matching boundsA
@@ -1308,10 +1363,15 @@
       ctx.font = '600 8px "IBM Plex Mono", monospace';
       ctx.fillText(`${tr.accuracy}% ACC`, c.x, c.y + 10);
 
-      // Name plaque below progress ring
-      ctx.fillStyle = 'rgba(243, 215, 150, 0.72)';
+      // Name plaque & precision tolerance below progress ring
+      ctx.fillStyle = 'rgba(243, 215, 150, 0.78)';
       ctx.font = '600 8.5px "IBM Plex Mono", monospace';
       ctx.fillText(tr.name, c.x, c.y + ringR + 14);
+      if (tr.tolerance <= 24 && !tr.completed) {
+        ctx.fillStyle = 'rgba(255, 196, 118, 0.78)';
+        ctx.font = '600 7.5px "IBM Plex Mono", monospace';
+        ctx.fillText(`PRECISION ±${tr.tolerance}px`, c.x, c.y + ringR + 24);
+      }
 
       ctx.restore();
     }

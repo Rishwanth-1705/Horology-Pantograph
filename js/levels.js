@@ -258,88 +258,161 @@
        Touch the Detent with Node A (or the sphere) to open the gate while
        simultaneously lining up Node B to deflect into the Jewel Socket!
        ===================================================================== */
+    /* =====================================================================
+       LEVEL III — CHRONOGRAPH LABYRINTH (1600×900 Complex Interior!)
+       High-magnification 3-node pantograph (2.02×), 3 separate miniature
+       blueprint stations, NARROW precision tracing paths (±22 → ±20 → ±19px),
+       and 5 interactive gears including 2 translating planetary moving gears!
+       ===================================================================== */
     {
       id: 3,
       roman: 'III',
-      title: 'FORK & DETENT',
-      caliber: 'CAL. III · FORK & DETENT',
-      objective: 'Trace the Balance Fork outline on the left blueprint — the inverted linkage mirrors it onto the right wall!',
-      launch: { x: 205, y: 138, vx: 195, vy: 15 },
+      title: 'CHRONOGRAPH LABYRINTH',
+      caliber: 'CAL. III · LABYRINTH',
+      worldSize: { w: 1600, h: 900 },
+      objective: 'Thread the 3-node pantograph across all 3 miniature blueprints along narrow precision paths (±19px)!',
+      launch: { x: 175, y: 145, vx: 210, vy: 15 },
       ballRadius: 15,
-      goal: { x: 1055, y: 445, r: 36 },
-      blueprintPad: {
-        x: 280, y: 200, w: 305, h: 245,
-        title: 'MINI BLUEPRINT · INV FORK',
-        sub: 'MIRRORS LIVE ACROSS PIVOT O',
-        targetA: { x: 492, y: 245 },
-      },
-      blueprintShape: {
-        name: 'BALANCE LOZENGE',
-        closed: true,
-        tolerance: 27,
-        winCoverage: 0.92,
-        miniVerts: [
-          { x: 492, y: 245 },
-          { x: 556, y: 318 },
-          { x: 492, y: 392 },
-          { x: 428, y: 318 },
-        ],
-      },
+      goal: { x: 1380, y: 315, r: 38 },
+      blueprintPads: [
+        {
+          x: 235, y: 205, w: 175, h: 140,
+          title: 'PAD I · SLOT',
+          sub: 'PRECISION ±22px',
+          showGhostTracer: true,
+        },
+        {
+          x: 438, y: 205, w: 185, h: 140,
+          title: 'PAD II · BRIDGE',
+          sub: 'PRECISION ±20px',
+          showGhostTracer: true,
+        },
+        {
+          x: 325, y: 375, w: 200, h: 145,
+          title: 'PAD III · ROSETTE',
+          sub: 'PRECISION ±19px',
+          showGhostTracer: true,
+        },
+      ],
+      blueprintShapes: [
+        {
+          name: 'ESCAPEMENT SLOT',
+          closed: true,
+          tolerance: 22,
+          winCoverage: 0.94,
+          miniVerts: [
+            { x: 266, y: 248 },
+            { x: 380, y: 248 },
+            { x: 380, y: 310 },
+            { x: 266, y: 310 },
+          ],
+        },
+        {
+          name: 'ANCHOR BRIDGE',
+          closed: false,
+          tolerance: 20,
+          winCoverage: 0.94,
+          miniVerts: [
+            { x: 466, y: 310 },
+            { x: 498, y: 248 },
+            { x: 562, y: 248 },
+            { x: 594, y: 310 },
+          ],
+        },
+        {
+          name: 'RUBY ROSETTE',
+          closed: true,
+          tolerance: 19,
+          winCoverage: 0.94,
+          miniVerts: [
+            { x: 425, y: 404 },
+            { x: 468, y: 426 },
+            { x: 468, y: 470 },
+            { x: 425, y: 492 },
+            { x: 382, y: 470 },
+            { x: 382, y: 426 },
+          ],
+        },
+      ],
       pantograph: {
-        anchor: { x: 640, y: 355 },
-        ratio: -1.08,
-        minRatioMag: 0.8,
-        maxRatioMag: 1.55,
-        armLength: 360,
-        bendSign: 1,
-        minA: 80,
-        maxA: 340,
-        boundsA: { xMin: 180, xMax: 610, yMin: 150, yMax: 560 },
-        boundsB: { xMin: 670, xMax: 1080, yMin: 150, yMax: 580 },
-        palletALen: 96,
-        palletBLen: 122,
-        palletRadius: 9,
-        angleA: 0.25,
-        angleB: 0.38,
+        anchor: { x: 215, y: 185 },
+        worldW: 1600,
+        worldH: 900,
+        multiNode: true,
+        midRatioFrac: 0.44,
+        ratio: 2.02,
+        minRatioMag: 1.5,
+        maxRatioMag: 2.4,
+        armLength: 680,
+        bendSign: -1,
+        minA: 72,
+        maxA: 420,
+        boundsA: { xMin: 215, xMax: 655, yMin: 185, yMax: 525 },
+        boundsB: { xMin: 290, xMax: 1495, yMin: 160, yMax: 845 },
+        palletALen: 74,
+        palletBLen: 92,
+        palletCLen: 108,
+        palletRadius: 8.5,
+        angleA: 0.2,
+        angleB: 0.12,
+        angleC: 0.25,
         coupleAngle: false,
-        initA: { x: 455, y: 235 },
+        initA: { x: 266, y: 248 },
       },
       walls: [
-        { x: 165, y: 196, w: 150, h: 24, angle: 0.16, label: 'GATE CHUTE' },
-        // Lower ramp guiding sphere across the center
-        { x: 410, y: 560, w: 330, h: 30, angle: 0.1, label: 'BRIDGE III' },
-        // Giant upper wall protecting the socket chamber
-        { x: 930, y: 190, w: 46, h: 225, angle: 0, label: 'GUARD' },
-        // Socket floor shelf
-        { x: 1055, y: 515, w: 235, h: 32, angle: -0.05, label: 'VAULT' },
-        // Lower wall framing right chamber
-        { x: 930, y: 575, w: 46, h: 105, angle: 0, label: 'JAMB' },
+        { x: 145, y: 198, w: 150, h: 24, angle: 0.16, label: 'CHUTE III' },
+        { x: 155, y: 695, w: 110, h: 260, angle: 0, label: 'TOWER W' },
+        { x: 1110, y: 295, w: 54, h: 235, angle: 0, label: 'PILLAR III-A' },
+        { x: 1215, y: 680, w: 68, h: 270, angle: 0, label: 'PILLAR III-B' },
+        { x: 1405, y: 405, w: 250, h: 32, angle: -0.08, label: 'JEWEL BRIDGE' },
+        { x: 820, y: 868, w: 1060, h: 28, angle: 0, label: 'CAL. 1894 BASE' },
+        { x: 1345, y: 130, w: 260, h: 26, angle: 0.18, label: 'BEZEL ARCH' },
       ],
       gates: [
-        // Retractable brass gate blocking entry into right socket chamber
-        { id: 'G1', closedX: 930, closedY: 405, w: 34, h: 205, angle: 0, slideX: 0, slideY: -200, open: false, openProgress: 0, label: 'LOCK I' },
+        { id: 'G3', closedX: 1215, closedY: 435, w: 32, h: 175, angle: 0, slideX: 0, slideY: -170, open: false, openProgress: 0, label: 'LOCK III' },
       ],
       detents: [
-        // Sweep Node A here (or hit with the sphere!) to slide Lock I open!
-        { id: 'D1', x: 315, y: 320, r: 22, acceptsPallet: true, triggered: false, gateIds: ['G1'], label: 'DETENT I' },
+        { id: 'D3', x: 1045, y: 495, r: 22, acceptsPallet: true, triggered: false, gateIds: ['G3'], label: 'DETENT III' },
       ],
       gears: [
-        { x: 640, y: 575, r: 72, teeth: 16, omega: 0.9, grip: 0.28, launchBoost: 240, color: 'brass', spokes: 5 },
+        // Moving planetary gear #1 (slides horizontally along brass track!)
+        { x: 880, y: 575, r: 62, teeth: 16, omega: 2.1, moveX: 95, moveY: 0, moveSpeed: 0.9, movePhase: 0, grip: 0.36, launchBoost: 300, color: 'brass', spokes: 5 },
+        // Moving planetary gear #2 (slides vertically along brass track!)
+        { x: 1320, y: 590, r: 58, teeth: 14, omega: -2.4, moveX: 0, moveY: 72, moveSpeed: 1.05, movePhase: 1.6, grip: 0.35, launchBoost: 290, color: 'steel', spokes: 5 },
+        // Interlocking fixed clockwork train
+        { x: 265, y: 745, r: 78, teeth: 20, omega: -1.65, grip: 0.34, launchBoost: 280, color: 'steel', spokes: 6 },
+        { x: 1015, y: 735, r: 84, teeth: 22, omega: 1.5, grip: 0.34, launchBoost: 310, color: 'brass', spokes: 6 },
+        { x: 1225, y: 215, r: 54, teeth: 14, omega: -2.6, grip: 0.32, launchBoost: 260, color: 'brass', spokes: 4 },
       ],
       decorGears: [
-        { x: 640, y: 355, r: 108, teeth: 24, omega: 0.12, alpha: 0.16, color: 'steel' },
-        { x: 290, y: 470, r: 95, teeth: 22, omega: -0.15, alpha: 0.12, color: 'brass' },
-        { x: 1045, y: 240, r: 88, teeth: 20, omega: 0.18, alpha: 0.14, color: 'brass' },
+        { x: 800, y: 430, r: 235, teeth: 44, omega: 0.06, alpha: 0.1, color: 'steel' },
+        { x: 1365, y: 495, r: 145, teeth: 32, omega: -0.14, alpha: 0.13, color: 'brass' },
+        { x: 465, y: 690, r: 150, teeth: 34, omega: 0.1, alpha: 0.11, color: 'steel' },
+        { x: 1125, y: 175, r: 105, teeth: 24, omega: -0.18, alpha: 0.12, color: 'brass' },
       ],
       blueprints: [
-        { x: 525, y: 165, w: 230, h: 100, rot: 0.0, title: 'FIG. III — BALANCE FORK', sub: 'MIRROR RATIO -1:1.08 · PIVOT O' },
-        { x: 210, y: 455, w: 185, h: 100, rot: -0.04, title: 'DETENT RELEASE', sub: 'PALLET A → LOCK I' },
+        { x: 1410, y: 760, w: 225, h: 100, rot: -0.02, title: 'FIG. III — LABYRINTH', sub: '2.02× RATIO · 3 PADS · 5 GEARS' },
       ],
       springs: [],
+      hazards: [
+        {
+          id: 'COIL III',
+          label: 'COIL III',
+          x1: 685, y1: 500,
+          x2: 1015, y2: 500,
+          r: 22,
+          restDuration: 2.1,
+          warnDuration: 0.95,
+          slipDuration: 0.84,
+          rewindDuration: 1.65,
+          disruptStrength: 54,
+          phaseOffset: 0.5,
+        },
+      ],
       pins: [
-        { x: 470, y: 270, r: 11 },
-        { x: 790, y: 355, r: 11 },
-        { x: 965, y: 410, r: 11 },
+        { x: 580, y: 310, r: 11 },
+        { x: 910, y: 340, r: 11 },
+        { x: 1165, y: 420, r: 11 },
       ],
     },
 

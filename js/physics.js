@@ -263,10 +263,18 @@
     const safeDt = Math.min(dt, 0.04);
     const subDt = safeDt / SUBSTEPS;
 
-    // Advance animated gears, springs, gates continuously
+    // Advance animated & translating (planetary) gears, springs, gates continuously
+    state.simClock = (state.simClock || 0) + safeDt;
     for (let i = 0; i < state.gears.length; i++) {
       const g = state.gears[i];
       g.angle += g.omega * safeDt;
+      if (g.moveX || g.moveY) {
+        if (g.baseX === undefined) g.baseX = g.x;
+        if (g.baseY === undefined) g.baseY = g.y;
+        const osc = Math.sin(state.simClock * (g.moveSpeed || 0.85) + (g.movePhase || 0));
+        g.x = g.baseX + (g.moveX || 0) * osc;
+        g.y = g.baseY + (g.moveY || 0) * osc;
+      }
     }
     for (let i = 0; i < state.springs.length; i++) {
       const sp = state.springs[i];

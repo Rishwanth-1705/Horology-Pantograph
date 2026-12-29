@@ -174,7 +174,12 @@
           open: false,
           openProgress: 0,
         })),
-        gears: lvl.gears.map((g) => ({ ...g, angle: 0 })),
+        gears: lvl.gears.map((g) => ({
+          ...g,
+          angle: 0,
+          baseX: g.x,
+          baseY: g.y,
+        })),
         decorGears: lvl.decorGears.map((g) => ({ ...g, angle: 0 })),
         blueprints: lvl.blueprints.map((b) => ({ ...b })),
         springs: lvl.springs.map((s) => ({ ...s, bounceAnim: 0 })),
